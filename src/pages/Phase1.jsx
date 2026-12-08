@@ -64,7 +64,7 @@ export default function Phase1() {
   // Tell the app frame what's on screen (title bar + sidebar folds while a drawing is open).
   useEffect(() => {
     setScreen?.(activePage
-      ? { title: activeProject?.Name || 'Drawing', subtitle: [activeProject?.address_c, activeProject?.suburb_c].filter(Boolean).join(', '), drawing: true }
+      ? { title: 'Projects', subtitle: '› Drawing', drawing: true }
       : { title: 'Projects', subtitle: 'Duct layouts, takeoffs and workshop drawings', drawing: false });
   }, [activePage, activeProject, setScreen]);
 

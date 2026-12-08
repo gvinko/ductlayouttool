@@ -1704,8 +1704,8 @@ function ComponentList({ onPick, draggable = false, autoFocus = false, compact =
                 title={draggable ? `Drag onto the plan, or click to add ${t.label}` : `Add ${t.label} here`}
                 className={`w-full flex items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
               >
-                <span className="size-7 shrink-0 flex items-center justify-center rounded border border-border bg-card">
-                  <PartPreviewIcon tool={t} size={24} />
+                <span className="h-8 w-11 shrink-0 flex items-center justify-center rounded-md border border-border bg-card">
+                  <PartPreviewIcon tool={t} size={38} />
                 </span>
                 <span className="truncate">{t.label}</span>
               </button>
