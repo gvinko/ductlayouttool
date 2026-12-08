@@ -183,4 +183,4 @@ Owner: Gerad (Echo Air Conditioning). He's an HVAC sales and design engineer, no
 ## Look (8 Dec 2026)
 
 - Cooledge-style palette in `src/theme.css`: navy `--brand-navy` #091B2B (app bar, Projects band), blue `--primary` #0181FC, cyan `--brand-cyan` #00CCFF (Tailwind `bg-navy`, `bg-cyan`, `text-cyan-ink`). Font Inter. Change colours in theme.css only.
-- Browser tests find the new-project form by placeholder ("Customer name", "Suburb") and the "New project" button: keep those words.
+- Browser tests find the new-project form by placeholder ("Customer name", "Suburb") and the "New project" button: keep those words, and keep them out of other placeholders on the page (placeholder matching is by part of the text, so "…suburb" in the search box broke the tests).

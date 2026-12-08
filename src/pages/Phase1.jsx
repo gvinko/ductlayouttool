@@ -341,7 +341,7 @@ export default function Phase1() {
             <h2 className="text-lg font-semibold mr-auto">Jobs</h2>
             <div className="relative w-full sm:w-72">
               <ApperIcon name="Search" size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a customer, street or suburb" aria-label="Find a project" className="pl-8 bg-card" />
+              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search jobs" aria-label="Find a project" className="pl-8 bg-card" />
             </div>
             <Button variant="outline" size="sm" onClick={reloadProjects} className="h-9">
               <ApperIcon name="RefreshCw" size={14} />
