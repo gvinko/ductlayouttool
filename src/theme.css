@@ -1,0 +1,131 @@
+
+:root {
+  /* Cooledge-style trade palette: deep navy, signal blue, cyan highlight. */
+  --font-sans:    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: var(--font-sans);
+
+  --radius: 0.375rem;
+
+  --spacing-sidebar: 256px;
+  --spacing-header:   44px;
+
+  --transition-fast:   150ms;
+  --transition-normal: 200ms;
+  --transition-slow:   300ms;
+
+  --brand-navy:     #091B2B;
+  --brand-navy-2:   #0F2A42;
+  --brand-blue:     #0181FC;
+  --brand-cyan:     #00CCFF;
+  --brand-cyan-ink: #091B2B;
+
+  --shadow-xs: 0 1px 2px 0 rgb(9 27 43 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(9 27 43 / 0.08), 0 1px 2px -1px rgb(9 27 43 / 0.06);
+  --shadow-md: 0 4px 10px -2px rgb(9 27 43 / 0.10), 0 2px 4px -2px rgb(9 27 43 / 0.06);
+  --shadow-lg: 0 16px 32px -8px rgb(9 27 43 / 0.18), 0 4px 8px -4px rgb(9 27 43 / 0.08);
+
+  --background:             #F4F7FA;
+  --foreground:             #091B2B;
+  --card:                   #FFFFFF;
+  --card-foreground:        #091B2B;
+  --popover:                #FFFFFF;
+  --popover-foreground:     #091B2B;
+  --primary:                #0181FC;
+  --primary-foreground:     #FFFFFF;
+  --secondary:              #E6F1FD;
+  --secondary-foreground:   #0B3A66;
+  --muted:                  #EDF1F5;
+  --muted-foreground:       #56677A;
+  --accent:                 #DFF7FF;
+  --accent-foreground:      #064B66;
+  --destructive:            #D92D20;
+  --destructive-foreground: #FFFFFF;
+  --border:                 #DAE2EA;
+  --input:                  #CBD5DF;
+  --ring:                   #0181FC;
+
+  --success:            #12805C;
+  --success-foreground: #FFFFFF;
+  --success-muted:      #E7F6EF;
+  --success-border:     #8FD3B5;
+
+  --warning:            #B54708;
+  --warning-foreground: #FFFFFF;
+  --warning-muted:      #FFF6E5;
+  --warning-border:     #F5C57A;
+
+  --chart-1: #0181FC;
+  --chart-2: #00CCFF;
+  --chart-3: #0F2A42;
+  --chart-4: #5BA8F5;
+  --chart-5: #9ADFF2;
+
+  --sidebar:                    #091B2B;
+  --sidebar-foreground:         #E6EEF5;
+  --sidebar-primary:            #00CCFF;
+  --sidebar-primary-foreground: #091B2B;
+  --sidebar-accent:             #0F2A42;
+  --sidebar-accent-foreground:  #FFFFFF;
+  --sidebar-border:             rgb(255 255 255 / 0.08);
+  --sidebar-ring:               #00CCFF;
+
+  --priority-high:   #D92D20;
+  --priority-medium: #B54708;
+  --priority-low:    #12805C;
+}
+
+.dark {
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.30);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.35), 0 1px 2px -1px rgb(0 0 0 / 0.25);
+  --shadow-md: 0 4px 10px -2px rgb(0 0 0 / 0.40), 0 2px 4px -2px rgb(0 0 0 / 0.25);
+  --shadow-lg: 0 16px 32px -8px rgb(0 0 0 / 0.50), 0 4px 8px -4px rgb(0 0 0 / 0.30);
+
+  --background:             #061320;
+  --foreground:             #E6EEF5;
+  --card:                   #0C1F31;
+  --card-foreground:        #E6EEF5;
+  --popover:                #0C1F31;
+  --popover-foreground:     #E6EEF5;
+  --primary:                #2E97FF;
+  --primary-foreground:     #FFFFFF;
+  --secondary:              #12283C;
+  --secondary-foreground:   #CFE3F7;
+  --muted:                  #11263A;
+  --muted-foreground:       #8EA3B7;
+  --accent:                 #0B3850;
+  --accent-foreground:      #BFF0FF;
+  --destructive:            #F97066;
+  --destructive-foreground: #FFFFFF;
+  --border:                 rgb(255 255 255 / 0.10);
+  --input:                  rgb(255 255 255 / 0.14);
+  --ring:                   #00CCFF;
+
+  --success:            #3CCB8F;
+  --success-foreground: #061320;
+  --success-muted:      #0C2B22;
+  --success-border:     #1F6B4E;
+
+  --warning:            #FDB022;
+  --warning-foreground: #061320;
+  --warning-muted:      #2B1E08;
+  --warning-border:     #7A4E0F;
+
+  --chart-1: #2E97FF;
+  --chart-2: #00CCFF;
+  --chart-3: #8EA3B7;
+  --chart-4: #5BA8F5;
+  --chart-5: #9ADFF2;
+
+  --sidebar:                    #040E18;
+  --sidebar-foreground:         #E6EEF5;
+  --sidebar-primary:            #00CCFF;
+  --sidebar-primary-foreground: #061320;
+  --sidebar-accent:             #0C1F31;
+  --sidebar-accent-foreground:  #FFFFFF;
+  --sidebar-border:             rgb(255 255 255 / 0.08);
+  --sidebar-ring:               #00CCFF;
+
+  --priority-high:   #F97066;
+  --priority-medium: #FDB022;
+  --priority-low:    #3CCB8F;
+}
