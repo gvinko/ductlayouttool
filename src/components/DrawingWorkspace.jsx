@@ -1624,20 +1624,26 @@ function StatusPicker({ value, onChange, noun }) {
   );
 }
 
+// Parts-library pictures (src/assets/editor-fittings). The drawing itself keeps the plan symbols.
 const PART_PREVIEW = {
-  bto: 'bto',
-  dbto: 'dbto',
-  reducer: 'reducer',
-  transition: 'reducer',
-  wallgrille: 'grille',
-  zone: 'damper',
+  indoor: 'fcu', outdoor: 'condenser', splitindoor: 'split-system', fansection: 'fan-section', coilsection: 'coil-section',
+  saplenum: 'plenum-2', ductplate: 'duct-plate', raplenum: 'ra-plenum',
+  supply: 'diffuser', wallgrille: 'grille', floorgrille: 'floor-grille', return: 'ra-grille', rafilterbox: 'ra-filter-box',
+  bto: 'bto', dbto: 'dbto', earbig: 'exact-air-big', earmini: 'exact-air-mini', reducer: 'reducer', cushion: 'cushion-box',
+  flexconn: 'flex-connection', transition: 'reducer',
+  earclip: 'exact-air-clip', zone: 'damper', controller: 'zone-pad', sensor: 'wall-sensor', zonearea: 'zone-area', transformer: 'zone-transformer',
+  condpump: 'condensate-pump', drainpoint: 'drain-point', isolator: 'isolator', switchboard: 'switchboard',
+  exhfan: 'inline-fan', roofcowl: 'roof-cowl', jetfan: 'jet-fan', eggcrate: 'egg-crate', sqdiff: 'square-diffuser', linearslot: 'linear-slot',
+  louvre: 'louvre', transfer: 'transfer-grille', doorgrille: 'door-grille', makeup: 'make-up-air', spigot: 'spigot', accesspanel: 'access-panel',
+  vcd: 'damper', firedamper: 'fire-damper', motdamper: 'motorised-damper', backdraft: 'backdraft-damper', attenuator: 'attenuator',
+  custom: 'custom',
 };
 
 function PartPreviewIcon({ tool, item, size }) {
   let fitting = PART_PREVIEW[tool.type];
   const spigots = tool.type === 'saplenum' ? spigotCount(item?.spec?.size, 2) : undefined;
-  if (spigots === 2 || spigots === 3) fitting = `plenum-${spigots}`;
-  if (tool.type === 'supply' && item?.spec?.variant === 'Polytech Round') fitting = 'diffuser';
+  // Only 2- and 3-spigot plenum pictures exist; bigger plenums keep the plan symbol.
+  if (tool.type === 'saplenum') fitting = spigots === 2 || spigots === 3 ? `plenum-${spigots}` : undefined;
 
   return (
     <EditorFittingIcon
