@@ -24,7 +24,7 @@
   --shadow-md: 0 4px 10px -2px rgb(9 27 43 / 0.10), 0 2px 4px -2px rgb(9 27 43 / 0.06);
   --shadow-lg: 0 16px 32px -8px rgb(9 27 43 / 0.18), 0 4px 8px -4px rgb(9 27 43 / 0.08);
 
-  --background:             #F4F7FA;
+  --background:             #F5F7FA;
   --foreground:             #091B2B;
   --card:                   #FFFFFF;
   --card-foreground:        #091B2B;
@@ -40,7 +40,7 @@
   --accent-foreground:      #064B66;
   --destructive:            #D92D20;
   --destructive-foreground: #FFFFFF;
-  --border:                 #DAE2EA;
+  --border:                 #E2E8EF;
   --input:                  #CBD5DF;
   --ring:                   #0181FC;
 

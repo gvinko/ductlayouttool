@@ -25,7 +25,8 @@ import { requestPersistentStorage } from '@/services/localDb';
 
 const ago = (d) => (d === null ? 'never' : d === 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`);
 
-export default function BackupMenu() {
+// full: sidebar-style row with its label; collapsed: icon only (narrow sidebar).
+export default function BackupMenu({ full = false, collapsed = false }) {
   const [days, setDays] = useState(() => daysSinceBackup());
   const [folder, setFolder] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -92,12 +93,26 @@ export default function BackupMenu() {
       <input ref={fileRef} type="file" accept=".zip,application/zip" className="hidden" onChange={onRestore} />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant={due ? 'default' : 'outline'} size="sm" disabled={busy} aria-label={due ? 'Backup due' : 'Backup'} className={due ? 'bg-amber-600 hover:bg-amber-700 text-white' : ''}>
-            <ApperIcon name={busy ? 'Loader2' : due ? 'TriangleAlert' : 'ShieldCheck'} size={15} className={busy ? 'animate-spin' : ''} />
-            <span className="hidden sm:inline">{due ? 'Backup due' : 'Backup'}</span>
-          </Button>
+          {full ? (
+            <button
+              type="button"
+              disabled={busy}
+              aria-label={due ? 'Backup due' : 'Backup'}
+              title={collapsed ? (due ? 'Backup due' : `Backup: last ${ago(days)}`) : undefined}
+              className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${collapsed ? 'justify-center' : ''} ${due ? 'bg-warning-muted text-warning hover:bg-warning-muted/70' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+            >
+              <ApperIcon name={busy ? 'Loader2' : due ? 'TriangleAlert' : 'ShieldCheck'} size={17} className={busy ? 'animate-spin' : ''} />
+              {!collapsed && <span className="flex-1 text-left">{due ? 'Backup due' : 'Backup'}</span>}
+              {!collapsed && !due && <span className="text-xs font-normal">{ago(days)}</span>}
+            </button>
+          ) : (
+            <Button variant={due ? 'default' : 'outline'} size="sm" disabled={busy} aria-label={due ? 'Backup due' : 'Backup'} className={due ? 'bg-amber-600 hover:bg-amber-700 text-white' : ''}>
+              <ApperIcon name={busy ? 'Loader2' : due ? 'TriangleAlert' : 'ShieldCheck'} size={15} className={busy ? 'animate-spin' : ''} />
+              <span className="hidden sm:inline">{due ? 'Backup due' : 'Backup'}</span>
+            </Button>
+          )}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuContent align={full ? 'start' : 'end'} side={full ? 'right' : 'bottom'} className="w-72">
           <DropdownMenuLabel className="font-normal">
             <div className="text-sm font-semibold">Last backup: {ago(days)}</div>
             <div className="text-xs text-muted-foreground">

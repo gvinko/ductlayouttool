@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import ApperIcon from '@/components/ApperIcon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -57,6 +58,22 @@ export default function Phase1() {
   const [wbLink, setWbLink] = useState(null);
   const launchDone = useRef(false);
   const [query, setQuery] = useState('');
+  const customerRef = useRef(null);
+  const { setScreen } = useOutletContext() || {};
+
+  // Tell the app frame what's on screen (title bar + sidebar folds while a drawing is open).
+  useEffect(() => {
+    setScreen?.(activePage
+      ? { title: activeProject?.Name || 'Drawing', subtitle: [activeProject?.address_c, activeProject?.suburb_c].filter(Boolean).join(', '), drawing: true }
+      : { title: 'Projects', subtitle: 'Duct layouts, takeoffs and workshop drawings', drawing: false });
+  }, [activePage, activeProject, setScreen]);
+
+  // Sidebar "Create project": jump to the form.
+  useEffect(() => {
+    const go = () => { customerRef.current?.focus(); customerRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+    window.addEventListener('dp:new-project', go);
+    return () => window.removeEventListener('dp:new-project', go);
+  }, []);
 
   // Most recently worked-on jobs first; the search matches customer, address, suburb, phone or WorkBrain ref.
   const shownProjects = useMemo(() => {
@@ -297,51 +314,52 @@ export default function Phase1() {
     );
   }
 
+  const weekAgo = Date.now() - 7 * 86400000;
+  const updatedThisWeek = projects.filter((p) => new Date(p.ModifiedOn || 0).getTime() > weekAgo).length;
+  const backupDays = daysSinceLastBackup();
+
   return (
     <div className="min-h-full bg-background text-foreground">
-      {/* Navy band: page title, plus the new-project form sitting across its lower edge. */}
-      <section className="relative overflow-hidden bg-navy text-white">
-        <DuctRunArt />
-        <div className="relative max-w-6xl mx-auto px-5 pt-8 pb-24 sm:pt-10">
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">Projects</h1>
-          <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-white/70">
-            Duct layouts, takeoffs and workshop drawings for every Echo job. Everything saves on this computer.
-          </p>
-          {!loading && !error && (
-            <p className="mt-4 text-sm text-white/60 tabular">
-              <span className="font-semibold text-cyan">{projects.length}</span> {projects.length === 1 ? 'project' : 'projects'} on this computer
-            </p>
-          )}
-        </div>
-      </section>
+      <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Summary">
+          <StatCard label="Projects" value={loading ? '–' : projects.length} note="On this computer" icon="DraftingCompass" tone="blue" />
+          <StatCard label="Updated this week" value={loading ? '–' : updatedThisWeek} note="Drawings changed in 7 days" icon="PenTool" tone="green" />
+          <StatCard
+            label="Last backup"
+            value={backupDays === null ? 'Never' : backupDays === 0 ? 'Today' : `${backupDays} d`}
+            note={backupDays === null || backupDays >= 7 ? 'Back up from the menu' : 'Backed up this week'}
+            icon="ShieldCheck"
+            tone={backupDays === null || backupDays >= 7 ? 'amber' : 'green'}
+          />
+          <StatCard label="Works offline" value="Yes" note="No login, no cloud" icon="WifiOff" tone="violet" />
+        </section>
 
-      <div className="max-w-6xl mx-auto px-5 -mt-16 pb-10 space-y-8 relative">
-        <section className="rounded-lg border border-border bg-card p-5 shadow-lg">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+        <section className="rounded-lg border border-border bg-card p-5 shadow-sm">
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-semibold">New project</h2>
             <p className="text-sm text-muted-foreground">Starts with a Level 1 drawing. Customer and suburb are required.</p>
           </div>
-          <form onSubmit={createProject} className="grid sm:grid-cols-2 lg:grid-cols-[1.2fr_1.6fr_1fr_1fr_auto] gap-3">
-            <Field label="Customer"><Input value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Customer name" /></Field>
+          <form onSubmit={createProject} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.6fr_1fr_1fr_auto]">
+            <Field label="Customer"><Input ref={customerRef} value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Customer name" /></Field>
             <Field label="Street address"><Input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Street address" /></Field>
             <Field label="Suburb"><Input value={suburb} onChange={(event) => setSuburb(event.target.value)} placeholder="Suburb" /></Field>
             <Field label="Phone"><Input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="Phone" /></Field>
             <div className="flex items-end">
-              <Button type="submit" disabled={!customer.trim() || !suburb.trim()} className="w-full h-9 bg-cyan text-cyan-ink font-semibold hover:bg-cyan/85">
+              <Button type="submit" disabled={!customer.trim() || !suburb.trim()} className="h-9 w-full font-semibold">
                 <ApperIcon name="Plus" size={16} />
                 New project
               </Button>
             </div>
           </form>
-          {message && <p className="text-sm text-muted-foreground mt-3" role="status">{message}</p>}
+          {message && <p className="mt-3 text-sm text-muted-foreground" role="status">{message}</p>}
         </section>
 
-        <section>
-          <div className="flex flex-wrap items-center gap-3 mb-3">
-            <h2 className="text-lg font-semibold mr-auto">Jobs</h2>
-            <div className="relative w-full sm:w-72">
-              <ApperIcon name="Search" size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search jobs" aria-label="Find a project" className="pl-8 bg-card" />
+        <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+          <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3.5">
+            <h2 className="mr-auto text-base font-semibold">Jobs</h2>
+            <div className="relative w-full sm:w-64">
+              <ApperIcon name="Search" size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search jobs" aria-label="Find a project" className="pl-8" />
             </div>
             <Button variant="outline" size="sm" onClick={reloadProjects} className="h-9">
               <ApperIcon name="RefreshCw" size={14} />
@@ -350,70 +368,70 @@ export default function Phase1() {
           </div>
 
           {loading && (
-            <div className="rounded-lg border border-border bg-card divide-y divide-border">
+            <div className="divide-y divide-border">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="p-4 flex gap-4">
-                  <div className="h-4 w-1/4 rounded bg-muted animate-pulse" />
-                  <div className="h-4 w-1/3 rounded bg-muted animate-pulse" />
+                <div key={i} className="flex gap-4 p-4">
+                  <div className="h-4 w-1/4 animate-pulse rounded bg-muted" />
+                  <div className="h-4 w-1/3 animate-pulse rounded bg-muted" />
                 </div>
               ))}
             </div>
           )}
           {!loading && error && (
-            <div className="rounded-lg border border-destructive bg-card p-6 text-sm text-destructive space-y-3">
+            <div className="space-y-3 p-6 text-sm text-destructive">
               <p>Projects didn't load: {String(error.message || error)}</p>
               <Button variant="outline" size="sm" onClick={reloadProjects}>Try again</Button>
             </div>
           )}
           {!loading && !error && projects.length === 0 && (
-            <div className="rounded-lg border border-dashed border-input bg-card p-10 text-center">
-              <ApperIcon name="DraftingCompass" size={28} className="mx-auto mb-2 text-primary" />
+            <div className="p-10 text-center">
+              <span className="mx-auto mb-3 flex size-11 items-center justify-center rounded-lg bg-primary/10 text-primary"><ApperIcon name="DraftingCompass" size={22} /></span>
               <p className="font-medium">No projects yet</p>
-              <p className="text-sm text-muted-foreground mt-1">Fill in the customer and suburb above, then New project. To bring jobs across from another address, use Backup → Restore from backup.</p>
+              <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Fill in the customer and suburb above, then New project. To bring jobs across from another address, use Backup → Restore from backup.</p>
             </div>
           )}
           {!loading && !error && projects.length > 0 && shownProjects.length === 0 && (
-            <div className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
-              Nothing matches "{query}". Check the spelling, or <button type="button" className="text-primary font-medium hover:underline" onClick={() => setQuery('')}>show all projects</button>.
+            <div className="p-6 text-sm text-muted-foreground">
+              Nothing matches "{query}". Check the spelling, or <button type="button" className="font-medium text-primary hover:underline" onClick={() => setQuery('')}>show all projects</button>.
             </div>
           )}
           {!loading && !error && shownProjects.length > 0 && (
-            <div className="rounded-lg border border-border bg-card shadow-sm overflow-hidden">
-              <div className="hidden md:grid grid-cols-[2fr_2fr_1.2fr_auto_auto_40px] gap-4 px-4 py-2 border-b border-border bg-muted/60 text-xs font-medium text-muted-foreground">
-                <span>Customer</span><span>Address</span><span>Suburb</span><span className="w-12 text-center">Rev</span><span className="w-24 text-right">Updated</span><span />
+            <>
+              <div className="hidden grid-cols-[2fr_2fr_1.2fr_80px_96px_40px] gap-4 border-b border-border bg-muted/50 px-5 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground md:grid">
+                <span>Customer</span><span>Address</span><span>Suburb</span><span>Status</span><span className="text-right">Updated</span><span />
               </div>
               <ul className="divide-y divide-border">
                 {shownProjects.map((project) => (
-                  <li key={project.Id} className="group relative grid grid-cols-[1fr_40px] md:grid-cols-[2fr_2fr_1.2fr_auto_auto_40px] items-center gap-x-4 gap-y-0.5 px-4 py-3 hover:bg-accent/50 transition-colors">
+                  <li key={project.Id} className="group relative grid grid-cols-[1fr_40px] items-center gap-x-4 gap-y-0.5 px-5 py-3 transition-colors hover:bg-muted/60 md:grid-cols-[2fr_2fr_1.2fr_80px_96px_40px]">
                     <button
                       type="button"
                       onClick={() => openProject(project)}
-                      className="text-left min-w-0 font-semibold text-foreground group-hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm after:absolute after:inset-0 after:content-['']"
+                      className="min-w-0 rounded-sm text-left font-semibold text-foreground after:absolute after:inset-0 after:content-[''] group-hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className="block truncate">{project.Name}</span>
                       {project.wbJobRef_c && <span className="block text-xs font-normal text-muted-foreground">WorkBrain {project.wbJobRef_c}</span>}
                     </button>
-                    <span className="hidden md:block truncate text-sm text-muted-foreground">{project.address_c || '—'}{project.phone_c ? <span className="block text-xs">{project.phone_c}</span> : null}</span>
-                    <span className="hidden md:block truncate text-sm">{project.suburb_c}</span>
-                    <span className="hidden md:flex w-12 justify-center"><span className="rounded bg-secondary px-1.5 py-0.5 text-xs font-semibold text-secondary-foreground">{project.revision_c || 'A'}</span></span>
-                    <span className="hidden md:block w-24 text-right text-sm text-muted-foreground tabular">{formatDay(project.ModifiedOn)}</span>
+                    <span className="hidden truncate text-sm text-muted-foreground md:block">{project.address_c || '—'}{project.phone_c ? <span className="block text-xs">{project.phone_c}</span> : null}</span>
+                    <span className="hidden truncate text-sm md:block">{project.suburb_c}</span>
+                    <span className="hidden md:block"><span className="inline-flex items-center rounded-full bg-success-muted px-2 py-0.5 text-xs font-semibold text-success">Rev {project.revision_c || 'A'}</span></span>
+                    <span className="tabular hidden text-right text-sm text-muted-foreground md:block">{formatDay(project.ModifiedOn)}</span>
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="relative z-10 size-8 justify-self-end text-muted-foreground hover:text-destructive row-span-2 md:row-span-1 md:col-start-6"
+                      className="relative z-10 row-span-2 size-8 justify-self-end text-muted-foreground hover:text-destructive md:col-start-6 md:row-span-1"
                       aria-label={`Delete ${project.Name}`}
                       title="Delete project"
                       onClick={() => setDeleteTarget(project)}
                     >
                       <ApperIcon name="Trash2" size={16} />
                     </Button>
-                    <span className="md:hidden col-start-1 text-xs text-muted-foreground truncate">
+                    <span className="col-start-1 truncate text-xs text-muted-foreground md:hidden">
                       {[project.address_c, project.suburb_c].filter(Boolean).join(', ')} · rev {project.revision_c || 'A'}
                     </span>
                   </li>
                 ))}
               </ul>
-            </div>
+            </>
           )}
         </section>
       </div>
@@ -445,25 +463,32 @@ function formatDay(value) {
   return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : '2-digit' });
 }
 
-// Faint supply trunk with takeoffs and diffusers, drawn across the navy band.
-function DuctRunArt() {
+const TONES = {
+  blue: 'bg-primary/10 text-primary',
+  green: 'bg-success-muted text-success',
+  amber: 'bg-warning-muted text-warning',
+  violet: 'bg-violet-500/10 text-violet-600 dark:text-violet-300',
+};
+
+function StatCard({ label, value, note, icon, tone }) {
   return (
-    <svg className="pointer-events-none absolute inset-0 hidden h-full w-full sm:block" viewBox="0 0 1200 260" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-      <g fill="none" stroke="#00CCFF" strokeOpacity="0.22" strokeWidth="2">
-        <rect x="560" y="120" width="70" height="44" rx="3" />
-        <path d="M630 142h420" strokeWidth="14" strokeOpacity="0.10" />
-        <path d="M630 142h420" />
-        <path d="M720 142v-70M840 142v78M960 142v-70M1050 142h90" strokeDasharray="6 6" />
-        {[[720, 60], [840, 232], [960, 60], [1150, 142]].map(([x, y]) => (
-          <g key={`${x}-${y}`}>
-            <rect x={x - 14} y={y - 14} width="28" height="28" rx="2" />
-            <path d={`M${x - 14} ${y - 14}l28 28M${x + 14} ${y - 14}l-28 28`} strokeOpacity="0.14" />
-          </g>
-        ))}
-      </g>
-      <g fill="#0181FC" fillOpacity="0.35">
-        <circle cx="720" cy="142" r="3" /><circle cx="840" cy="142" r="3" /><circle cx="960" cy="142" r="3" />
-      </g>
-    </svg>
+    <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card p-4 shadow-sm">
+      <div className="min-w-0">
+        <p className="text-sm text-muted-foreground">{label}</p>
+        <p className="tabular mt-1 text-2xl font-bold tracking-tight">{value}</p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">{note}</p>
+      </div>
+      <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${TONES[tone]}`}><ApperIcon name={icon} size={19} /></span>
+    </div>
   );
+}
+
+// Same key lib/backup.js writes; read here so the first load doesn't pull in the backup code.
+function daysSinceLastBackup() {
+  try {
+    const v = localStorage.getItem('ductplanner-last-backup');
+    return v ? Math.floor((Date.now() - new Date(v).getTime()) / 86400000) : null;
+  } catch {
+    return null;
+  }
 }

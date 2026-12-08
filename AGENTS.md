@@ -180,7 +180,10 @@ Owner: Gerad (Echo Air Conditioning). He's an HVAC sales and design engineer, no
 - Big body = three faces; a face takes one large outlet (14"/16") or a pair up to 12". `earOptions` only offers sizes that still fit and `earNormalize` shrinks extras to 12" when the count changes. The face layout is read from the E-BEAR 1 data sheet — check against the price book before changing.
 - Catalogue fields can now carry `def` (default value), `show(spec)` (hide in the panel) and `ear` (options from `earOptions`).
 
-## Look (8 Dec 2026)
+## Look (8 Dec 2026, matched to Cooledge's app)
 
-- Cooledge-style palette in `src/theme.css`: navy `--brand-navy` #091B2B (app bar, Projects band), blue `--primary` #0181FC, cyan `--brand-cyan` #00CCFF (Tailwind `bg-navy`, `bg-cyan`, `text-cyan-ink`). Font Inter. Change colours in theme.css only.
-- Browser tests find the new-project form by placeholder ("Customer name", "Suburb") and the "New project" button: keep those words, and keep them out of other placeholders on the page (placeholder matching is by part of the text, so "…suburb" in the search box broke the tests).
+- App frame `src/layouts/OwnerLayout.jsx`: white left sidebar (Create project, Projects, Backup, theme, Echo logo) + 44px white title bar. Pages set the title through the outlet context `setScreen({ title, subtitle, drawing })`. While a drawing is open the sidebar folds to icons and shows nothing that leaves the drawing (unsaved work only closes through the drawing's own Projects button). Phones: no sidebar, Backup sits in the title bar.
+- Projects home: stat cards (`StatCard`), New project form, Jobs table. Sidebar "Create project" fires the `dp:new-project` window event; Phase1 focuses the form.
+- Colours in `src/theme.css` only: blue `--primary` #0181FC, light grey page, white cards; navy `--brand-navy` and cyan `--brand-cyan` are only used in the logo mark. Font Inter.
+- Parts library pictures: `src/assets/editor-fittings/*.svg` (104×72, galvanised style), picked by `PART_PREVIEW` in DrawingWorkspace.jsx. Most were drawn by `tools/make_icons.py` (python3 tools/make_icons.py src/assets/editor-fittings); the drawing itself keeps the CAD plan symbols.
+- Browser tests find the new-project form by placeholder ("Customer name", "Suburb") and the "New project" button: keep those words, and keep them out of other placeholders and button names on the page (placeholder matching is by part of the text, so "…suburb" in the search box broke the tests; the sidebar button is "Create project" for the same reason).
