@@ -448,7 +448,7 @@ function formatDay(value) {
 // Faint supply trunk with takeoffs and diffusers, drawn across the navy band.
 function DuctRunArt() {
   return (
-    <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 1200 260" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+    <svg className="pointer-events-none absolute inset-0 hidden h-full w-full sm:block" viewBox="0 0 1200 260" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
       <g fill="none" stroke="#00CCFF" strokeOpacity="0.22" strokeWidth="2">
         <rect x="560" y="120" width="70" height="44" rx="3" />
         <path d="M630 142h420" strokeWidth="14" strokeOpacity="0.10" />
