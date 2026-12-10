@@ -187,3 +187,9 @@ Owner: Gerad (Echo Air Conditioning). He's an HVAC sales and design engineer, no
 - Colours in `src/theme.css` only: blue `--primary` #0181FC, light grey page, white cards; navy `--brand-navy` and cyan `--brand-cyan` are only used in the logo mark. Font Inter.
 - Parts library pictures: `src/assets/editor-fittings/*.svg` (104×72, galvanised style), picked by `PART_PREVIEW` in DrawingWorkspace.jsx. Most were drawn by `tools/make_icons.py` (python3 tools/make_icons.py src/assets/editor-fittings); the drawing itself keeps the CAD plan symbols.
 - Browser tests find the new-project form by placeholder ("Customer name", "Suburb") and the "New project" button: keep those words, and keep them out of other placeholders and button names on the page (placeholder matching is by part of the text, so "…suburb" in the search box broke the tests; the sidebar button is "Create project" for the same reason).
+
+## Clean plan style (10 Dec 2026)
+
+- `planStyle` ('clean' default | 'cad') is kept per computer in localStorage `dp-plan-style`, not in the drawing. CLEAN/CAD button sits above SHOP on the right-hand tool column.
+- Clean: new flex / round runs draw as one smooth line in the size colour (`thin` branch in the runs map); BTO, DBTO, reducer, plenums, duct plate, cushion box, zone damper, ceiling diffuser and R/A grille use `CleanSymbol.jsx` (`CLEAN_TYPES`) with no white tile; rooms are tinted by zone. Sheet metal, existing/remove runs and every other part are unchanged.
+- CAD is the old look. Exports print whichever style is on screen.

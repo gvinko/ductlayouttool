@@ -17,6 +17,7 @@ import { unitDims } from '@/data/unitDims';
 import { SPLIT_MODELS } from '@/data/splitModels';
 import { PAIR_COILS, UNIT_COIL } from '@/data/pipeSizing';
 import AutoLayoutDialog from '@/components/AutoLayoutDialog';
+import CleanSymbol, { CLEAN_TYPES } from '@/components/CleanSymbol';
 import { CLIMATES, DEFAULT_CLIMATE, ROOM_TYPES, ORIENTS, SHADING, CEILINGS, WALLS, GLAZING, calcRoomLoad } from '@/lib/heatLoad';
 import { buildLayout } from '@/lib/autoLayout';
 import { createDxf } from '@/lib/dxf';
@@ -1749,6 +1750,11 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   const [showLabels, setShowLabels] = useState(true);
   const [planAngle, setPlanAngle] = useState(0); // the building's angle on the sheet, from Line up with wall
   const [showFab, setShowFab] = useState(false); // shop detail: sheet pieces, joints, centre line
+  // Plan look on this computer: 'clean' (thin flex lines, small fittings, zone-tinted rooms) or 'cad'.
+  // Not saved with the drawing, so it never changes anyone's saved plans.
+  const [planStyle, setPlanStyle] = useState(() => { try { return localStorage.getItem('dp-plan-style') || 'clean'; } catch { return 'clean'; } });
+  const clean = planStyle === 'clean';
+  const togglePlanStyle = () => setPlanStyle((v) => { const n = v === 'clean' ? 'cad' : 'clean'; try { localStorage.setItem('dp-plan-style', n); } catch { /* private mode */ } return n; });
   // Plan text: size multiplier and colour ('' = the default black / duct colour). Saved with the drawing.
   const [textStyle, setTextStyle] = useState({ size: 0.7, color: '' });
   const [textMenu, setTextMenu] = useState(false);
@@ -5125,6 +5131,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   }
 
   function renderSymbol(item, box) {
+    if (clean && CLEAN_TYPES.has(item.type)) {
+      const n = ['saplenum', 'raplenum', 'ductplate'].includes(item.type) ? spigotCount(item.spec?.size, 2) : 2;
+      return <CleanSymbol type={item.type} spigots={n} zoneColor={zoneColor(item.spec?.zone)} />;
+    }
     if (item.type === 'custom') {
       return (
         <svg viewBox="0 0 24 24" preserveAspectRatio="none" className="size-full text-slate-700" fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke">
@@ -5869,7 +5879,9 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                     return (
                       <g key={s.id}>
                         <rect x={s.x1} y={s.y1} width={w} height={h} fill="none" stroke="transparent" strokeWidth={16} style={{ pointerEvents: live || 'stroke', cursor: 'move' }} onPointerDown={(event) => startSketchMove(event, s)} />
-                        <rect x={s.x1} y={s.y1} width={w} height={h} fill="none" stroke={col} strokeWidth={4} />
+                        {clean
+                          ? <rect x={s.x1} y={s.y1} width={w} height={h} fill={zoneColor(s.zone) || '#94a3b8'} fillOpacity={0.1} stroke={zoneColor(s.zone) || col} strokeOpacity={0.55} strokeWidth={1.5} />
+                          : <rect x={s.x1} y={s.y1} width={w} height={h} fill="none" stroke={col} strokeWidth={4} />}
                         <text x={s.x1 + w / 2} y={s.y1 + h / 2} textAnchor="middle" fontSize="14" fontWeight="700" fill={col} stroke="#fff" strokeWidth={3} paintOrder="stroke">{s.name || ''}</text>
                         <text x={s.x1 + w / 2} y={s.y1 + h / 2 + 16} textAnchor="middle" fontSize="11" fill="#475569" stroke="#fff" strokeWidth={3} paintOrder="stroke">{`${fmtM(w / ppm)} × ${fmtM(h / ppm)} m${showLoads ? ` · ≈${roomLoadKw((w / ppm) * (h / ppm), s).toFixed(1)} kW` : ''}`}</text>
                       </g>
@@ -5992,6 +6004,24 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   const squareEnds = toScale && sm;
                   const isSelected = selectedConnId === conn.id;
                   const { position: seg, text: stamp, fs } = connectionTags[runIndex];
+                  // Clean style: new flex / round runs draw as one smooth line in their size colour.
+                  const thin = clean && !sm && !isRect(conn) && st === 'new';
+                  if (thin) {
+                    const tw = toScale ? Math.max(2.5, trueW * 0.32) : clamp(trueW * 0.32, 2.5, 8);
+                    const dThin = roundedPath(pts, Math.max(ductCornerRadius({ width: w, inv, isSheet: false, scaled: toScale, isFlex: true, hasBends: !!conn.bends?.length }), tw * 6));
+                    return (
+                      <g key={conn.id}>
+                        <path d={dThin} fill="none" stroke="transparent" strokeWidth={Math.max(20, tw + 14)} style={{ pointerEvents: scaleDraft ? 'none' : 'stroke', cursor: 'pointer' }}
+                          onPointerDown={(event) => { if (fingerOnly(event)) return; event.stopPropagation(); setSelectedConnId(conn.id); setSelectedId(null); setPendingPort(null); }} />
+                        {isSelected && <path d={dThin} fill="none" stroke="var(--primary)" strokeOpacity={0.3} strokeWidth={tw + 10} strokeLinecap="round" strokeLinejoin="round" />}
+                        <path d={dThin} fill="none" stroke="#ffffff" strokeWidth={tw + 2} strokeLinecap="round" strokeLinejoin="round" />
+                        <path d={dThin} fill="none" stroke={conn.type === 'return' ? '#dc2626' : fill} strokeWidth={tw} strokeLinecap="round" strokeLinejoin="round" />
+                        {seg && (!duplicateTags.has(runIndex) || isSelected) && (
+                          <text x={seg.x} y={seg.y - tw - 2} transform={`rotate(${seg.ang} ${seg.x} ${seg.y})`} textAnchor="middle" dominantBaseline="central" fontSize={fs * 0.85} fontWeight="600" fill={mismatch.length ? '#b45309' : '#334155'} stroke="#ffffff" strokeWidth={3} paintOrder="stroke" style={{ pointerEvents: 'none' }}>{stamp}</text>
+                        )}
+                      </g>
+                    );
+                  }
                   return (
                     <g key={conn.id} opacity={st === 'remove' ? 0.7 : 1}>
                       <path
@@ -6110,7 +6140,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                     type="button"
                     title={`${tags[item.id]} · ${item.type === 'custom' ? customLine(item) : tool.label}`}
                     aria-label={`${tags[item.id]} ${item.type === 'custom' ? customLine(item) : tool.label}`}
-                    className={`absolute touch-none transition-shadow ${scale ? 'bg-white' : 'rounded-sm bg-white/85 shadow-[0_0_0_2px_rgba(255,255,255,0.9),0_1px_4px_rgba(0,0,0,0.35)]'} ${item.remove ? 'opacity-55 grayscale outline-2 outline-dashed outline-red-600' : item.existing ? 'opacity-65 grayscale outline-2 outline-dashed outline-slate-500' : ''} ${isSel ? 'ring-2 ring-primary ring-offset-1 ring-offset-transparent' : 'hover:ring-1 hover:ring-primary/40'}`}
+                    className={`absolute touch-none transition-shadow ${clean && CLEAN_TYPES.has(item.type) ? 'bg-transparent' : scale ? 'bg-white' : 'rounded-sm bg-white/85 shadow-[0_0_0_2px_rgba(255,255,255,0.9),0_1px_4px_rgba(0,0,0,0.35)]'} ${item.remove ? 'opacity-55 grayscale outline-2 outline-dashed outline-red-600' : item.existing ? 'opacity-65 grayscale outline-2 outline-dashed outline-slate-500' : ''} ${isSel ? 'ring-2 ring-primary ring-offset-1 ring-offset-transparent' : 'hover:ring-1 hover:ring-primary/40'}`}
                     style={(item.rot || 0) % 90 ? { left: item.cx - box.uw / 2, top: item.cy - box.uh / 2, width: box.uw, height: box.uh, transform: `rotate(${item.rot}deg)` } : { left: item.cx - box.w / 2, top: item.cy - box.h / 2, width: box.w, height: box.h }}
                     onPointerDown={(event) => startItemDrag(event, item)}
                     aria-pressed={isSel}
@@ -6300,6 +6330,16 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                 onClick={() => { setShowLabels((s) => !s); markDirty(); }}
               >
                 <ApperIcon name={showLabels ? 'Tag' : 'EyeOff'} size={15} />
+              </Button>
+              <Button
+                variant="outline"
+                className={`h-11 px-2 shadow-sm flex-col gap-0 text-[9px] font-bold leading-none ${clean ? 'bg-primary/10 border-primary text-primary' : 'bg-card'}`}
+                title={clean ? 'Clean plan: thin flex lines, small fittings, rooms tinted by zone. Tap for CAD symbols.' : 'CAD plan symbols. Tap for the clean plan.'}
+                aria-label={clean ? 'Switch to CAD plan symbols' : 'Switch to clean plan'}
+                onClick={togglePlanStyle}
+              >
+                <ApperIcon name={clean ? 'Sparkles' : 'DraftingCompass'} size={15} />
+                {clean ? 'CLEAN' : 'CAD'}
               </Button>
               <Button
                 variant="outline"
