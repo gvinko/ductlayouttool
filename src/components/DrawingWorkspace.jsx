@@ -5882,8 +5882,9 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                         {clean
                           ? <rect x={s.x1} y={s.y1} width={w} height={h} fill={zoneColor(s.zone) || '#94a3b8'} fillOpacity={0.1} stroke={zoneColor(s.zone) || col} strokeOpacity={0.55} strokeWidth={1.5} />
                           : <rect x={s.x1} y={s.y1} width={w} height={h} fill="none" stroke={col} strokeWidth={4} />}
-                        <text x={s.x1 + w / 2} y={s.y1 + h / 2} textAnchor="middle" fontSize="14" fontWeight="700" fill={col} stroke="#fff" strokeWidth={3} paintOrder="stroke">{s.name || ''}</text>
-                        <text x={s.x1 + w / 2} y={s.y1 + h / 2 + 16} textAnchor="middle" fontSize="11" fill="#475569" stroke="#fff" strokeWidth={3} paintOrder="stroke">{`${fmtM(w / ppm)} × ${fmtM(h / ppm)} m${showLoads ? ` · ≈${roomLoadKw((w / ppm) * (h / ppm), s).toFixed(1)} kW` : ''}`}</text>
+                        {/* Clean style puts the name in the room's top-left corner, clear of the outlet in the middle. */}
+                        <text x={clean ? s.x1 + 8 : s.x1 + w / 2} y={clean ? s.y1 + 18 : s.y1 + h / 2} textAnchor={clean ? 'start' : 'middle'} fontSize="14" fontWeight="700" fill={clean ? '#1e293b' : col} stroke="#fff" strokeWidth={3} paintOrder="stroke">{s.name || ''}</text>
+                        <text x={clean ? s.x1 + 8 : s.x1 + w / 2} y={clean ? s.y1 + 33 : s.y1 + h / 2 + 16} textAnchor={clean ? 'start' : 'middle'} fontSize="11" fill="#475569" stroke="#fff" strokeWidth={3} paintOrder="stroke">{`${fmtM(w / ppm)} × ${fmtM(h / ppm)} m${showLoads ? ` · ≈${roomLoadKw((w / ppm) * (h / ppm), s).toFixed(1)} kW` : ''}`}</text>
                       </g>
                     );
                   }
