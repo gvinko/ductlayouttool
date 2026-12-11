@@ -61,3 +61,31 @@ export default function CleanSymbol({ type, spigots = 2, zoneColor }) {
       return null;
   }
 }
+
+// Clean ducted indoor unit, the same look for every brand: drawn at the unit's real width x depth (mm),
+// return air face on top (n port), supply face on the bottom (s port), pipe connections on the left.
+// kind: 'indoor' | 'fansection' | 'coilsection' (two-piece units).
+export function CleanIndoor({ w, d, kw = '', kind = 'indoor' }) {
+  const r = Math.min(w, d) * 0.06;
+  const band = d * 0.16;
+  const fans = kind === 'coilsection' ? 0 : w >= 1300 ? 3 : w >= 850 ? 2 : 1;
+  const fanR = Math.min(d * 0.15, w / (fans * 3.2 || 1));
+  const fs = Math.max(40, Math.min(d * 0.13, w * 0.07));
+  const nss = { vectorEffect: 'non-scaling-stroke' };
+  return (
+    <svg viewBox={`0 0 ${w} ${d}`} width="100%" height="100%" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
+      <rect x={0} y={0} width={w} height={d} rx={r} fill="#eef1f5" stroke="#475569" strokeWidth={1.8} {...nss} />
+      {kind !== 'fansection' && <rect x={w * 0.04} y={d * 0.05} width={w * 0.92} height={band} rx={r * 0.5} fill="#fde8e8" stroke="#dc2626" strokeOpacity={0.6} strokeWidth={1} {...nss} />}
+      {kind !== 'coilsection' && <rect x={w * 0.04} y={d - d * 0.05 - band} width={w * 0.92} height={band} rx={r * 0.5} fill="#e0f0ff" stroke="#0181fc" strokeOpacity={0.6} strokeWidth={1} {...nss} />}
+      {kind === 'coilsection' && Array.from({ length: 9 }, (_, i) => (
+        <line key={i} x1={w * (0.1 + i * 0.1)} y1={d * 0.3} x2={w * (0.1 + i * 0.1)} y2={d * 0.7} stroke="#94a3b8" strokeWidth={1} {...nss} />
+      ))}
+      {Array.from({ length: fans }, (_, i) => {
+        const cx = w * 0.2 + ((w * 0.7) / fans) * (i + 0.5);
+        return <circle key={i} cx={cx} cy={d * 0.5} r={fanR} fill="#ffffff" stroke="#94a3b8" strokeWidth={1.2} {...nss} />;
+      })}
+      {kw && <text x={w * 0.1} y={d * 0.5} dominantBaseline="central" fontSize={fs} fontWeight="700" fill="#334155" fontFamily="Inter, system-ui, sans-serif">{kw}</text>}
+      <circle cx={0} cy={d * 0.38} r={Math.min(w, d) * 0.035} fill="#f59e0b" stroke="#7c2d12" strokeWidth={1} {...nss} />
+    </svg>
+  );
+}

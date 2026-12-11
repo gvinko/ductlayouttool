@@ -17,7 +17,7 @@ import { unitDims } from '@/data/unitDims';
 import { SPLIT_MODELS } from '@/data/splitModels';
 import { PAIR_COILS, UNIT_COIL } from '@/data/pipeSizing';
 import AutoLayoutDialog from '@/components/AutoLayoutDialog';
-import CleanSymbol, { CLEAN_TYPES } from '@/components/CleanSymbol';
+import CleanSymbol, { CLEAN_TYPES, CleanIndoor } from '@/components/CleanSymbol';
 import { CLIMATES, DEFAULT_CLIMATE, ROOM_TYPES, ORIENTS, SHADING, CEILINGS, WALLS, GLAZING, calcRoomLoad } from '@/lib/heatLoad';
 import { buildLayout } from '@/lib/autoLayout';
 import { createDxf } from '@/lib/dxf';
@@ -5145,7 +5145,8 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     }
     if (item.type === 'indoor') {
       const [w, d] = footprintMm(item);
-      return <IndoorUnitPlan w={w} d={d} />;
+      // Clean style: one look for every brand, at the unit's real size from unitDims.
+      return clean ? <CleanIndoor w={w} d={d} kw={kwShort(item.spec?.model)} /> : <IndoorUnitPlan w={w} d={d} />;
     }
     if (item.type === 'outdoor') {
       const [w, d] = footprintMm(item);
@@ -5153,6 +5154,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     }
     if (SECTION_TYPES.has(item.type)) {
       const [w, d] = footprintMm(item);
+      if (clean) return <CleanIndoor w={w} d={d} kind={item.type} />;
       return item.type === 'fansection' ? <FanSectionPlan w={w} d={d} /> : <CoilSectionPlan w={w} d={d} />;
     }
     if (WALL_TYPES.has(item.type)) {
@@ -6141,7 +6143,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                     type="button"
                     title={`${tags[item.id]} · ${item.type === 'custom' ? customLine(item) : tool.label}`}
                     aria-label={`${tags[item.id]} ${item.type === 'custom' ? customLine(item) : tool.label}`}
-                    className={`absolute touch-none transition-shadow ${clean && CLEAN_TYPES.has(item.type) ? 'bg-transparent' : scale ? 'bg-white' : 'rounded-sm bg-white/85 shadow-[0_0_0_2px_rgba(255,255,255,0.9),0_1px_4px_rgba(0,0,0,0.35)]'} ${item.remove ? 'opacity-55 grayscale outline-2 outline-dashed outline-red-600' : item.existing ? 'opacity-65 grayscale outline-2 outline-dashed outline-slate-500' : ''} ${isSel ? 'ring-2 ring-primary ring-offset-1 ring-offset-transparent' : 'hover:ring-1 hover:ring-primary/40'}`}
+                    className={`absolute touch-none transition-shadow ${clean && (CLEAN_TYPES.has(item.type) || item.type === 'indoor' || SECTION_TYPES.has(item.type)) ? 'bg-transparent' : scale ? 'bg-white' : 'rounded-sm bg-white/85 shadow-[0_0_0_2px_rgba(255,255,255,0.9),0_1px_4px_rgba(0,0,0,0.35)]'} ${item.remove ? 'opacity-55 grayscale outline-2 outline-dashed outline-red-600' : item.existing ? 'opacity-65 grayscale outline-2 outline-dashed outline-slate-500' : ''} ${isSel ? 'ring-2 ring-primary ring-offset-1 ring-offset-transparent' : 'hover:ring-1 hover:ring-primary/40'}`}
                     style={(item.rot || 0) % 90 ? { left: item.cx - box.uw / 2, top: item.cy - box.uh / 2, width: box.uw, height: box.uh, transform: `rotate(${item.rot}deg)` } : { left: item.cx - box.w / 2, top: item.cy - box.h / 2, width: box.w, height: box.h }}
                     onPointerDown={(event) => startItemDrag(event, item)}
                     aria-pressed={isSel}

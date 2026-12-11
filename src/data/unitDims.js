@@ -120,6 +120,22 @@ export const UNIT_DIMS = [
   [/EVV2[25]BS/, [485, 1570, 695], [1343, 1641, 530], '~'],
   // Aires 15 shares the Advance 15 indoor chassis ~
   [/EVA15AS/, [412, 1290, 615], null, '~'],
+  // Added 12 Dec 2026. Aires indoor sizes from the ActronAir Aires R-32 catalogue ver 10; CRS10AS outdoor from the AU product listing.
+  [/EVA10AS/, [410, 850, 595], [790, 990, 388], ''],
+  [/EVA20AS/, [485, 1470, 695], null, ''],
+  [/EVA23AS/, [485, 1570, 695], null, ''],
+  // EVV240S from the CRV240T / EVV240S technical data sheet ver 6.
+  [/EVV240S/, [485, 1470, 695], null, ''],
+
+  // ---- Fujitsu R410a 3 phase big ducted: same chassis as ARTC72LATU (AU product information) ~ ----
+  [/ARTG(72|90)LATU/, [450, 1587, 700], null, '~'],
+
+  // ---- Braemar R32 ducted (Seeley / Braemar single phase ducted page, KDHB series). KDHV / KDHA share the chassis by size ~ ----
+  [/KDH[VA]\/KCH[VA]070/, [260, 900, 655], null, '~'],
+  [/KDH[VA]\/KCH[VA]100/, [300, 1130, 754], null, '~'],
+  [/KDH[VA]\/KCH[VA]1(25|40|60)/, [360, 1350, 855], null, '~'],
+  // Braemar 20 kW high static (Braemar high static ducted documentation, 1229 x 775 x 290 chassis) ~
+  [/SDHS20D1S/, [290, 1229, 775], null, '~'],
 ];
 
 // Dims for a costing-sheet model name: { indoor: {h,w,d}|null, outdoor: {h,w,d}|null, outdoorCode }.
