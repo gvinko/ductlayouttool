@@ -1,0 +1,33 @@
+name: Duct symbols and insertion
+on:
+  pull_request:
+    paths:
+      - 'src/components/DrawingWorkspace.jsx'
+      - 'src/components/BranchFittingPlan.jsx'
+      - 'src/components/UnitSymbol.jsx'
+      - 'src/lib/branchFitting.js'
+      - 'src/data/indoorReferences.js'
+      - 'test/browser/**'
+      - '.github/workflows/duct-symbol-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm test && npm run build
+      - run: npm install --no-save --package-lock=false playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - name: Verify real pointer insertion, persistence and PDF
+        run: |
+          python3 -m http.server 18749 --bind 127.0.0.1 --directory dist &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:18749/ >/dev/null && break; sleep 1; done
+          node test/browser/drawing-usability-smoke.mjs
+          node test/browser/branch-insertion-smoke.mjs
