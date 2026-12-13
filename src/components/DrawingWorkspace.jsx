@@ -2795,8 +2795,8 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     addItem('custom', d.at || null, { ...preset, qty: d.qty });
   }
 
-  // Auto cut-in: a free zone motor dropped on a supply run splits the run through
-  // itself — turned in line, sized to the duct, both halves reconnected.
+  // A free fitting dropped on flexible duct is aligned and sized from the
+  // catalogue, then both original run halves are reconnected through it.
   function cutIn(zone) {
     if (!['zone', 'earclip', 'bto', 'dbto'].includes(zone.type)) return false;
     const branch = zone.type === 'bto' || zone.type === 'dbto';
@@ -5987,7 +5987,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   const trueW = ((isRect(conn) ? Number(conn.w) || 300 : size) / 1000) * ppm;
                   const toScale = !!scale;
                   const w = toScale ? Math.max(2, trueW) : clamp(trueW, 5, 60);
-                  const d = roundedPath(pts, ductCornerRadius({ width: w, inv, isSheet: sm, scaled: toScale, isFlex: conn.type === 'flex', hasBends: !!conn.bends?.length }));
+                  const d = roundedPath(pts, ductCornerRadius({ width: w, inv, isSheet: sm, scaled: toScale, isFlex: !sm, hasBends: !!conn.bends?.length }));
                   const squareEnds = toScale && sm;
                   const isSelected = selectedConnId === conn.id;
                   const { position: seg, text: stamp, fs } = connectionTags[runIndex];
