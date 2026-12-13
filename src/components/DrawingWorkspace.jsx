@@ -4049,7 +4049,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
 
   // ---- Auto duct layout ----
   const autoCtx = {
-    newItem: (type, spec, at, extra = {}) => ({ id: crypto.randomUUID(), type, cx: at.x, cy: at.y, rot: 0, spec: { ...defaultSpec(getTool(type)), ...spec }, ...extra }),
+    newItem: (type, spec, at, extra = {}) => ({ id: crypto.randomUUID(), type, cx: at.x, cy: at.y, rot: 0, spec: { ...defaultSpec(getTool(type)), ...spec }, ...(['bto', 'dbto'].includes(type) ? { branchGeometry: 1 } : {}), ...extra }),
     portInfo: (item, portId) => portInfo(item, portId, ppm),
     itemBox: (item) => itemBox(item, ppm),
     btoSizes: BTO_SIZES,
