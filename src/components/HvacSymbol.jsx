@@ -94,11 +94,13 @@ export default function HvacSymbol({ type, size = 22, className = '', stretch = 
 
     case 'zone':
       return (
-        <svg {...common}>
-          <circle cx="11" cy="13" r="7.5" />
-          <line x1="6" y1="18" x2="16" y2="8" strokeWidth="1.8" />
-          <rect x="16.5" y="2.5" width="5.5" height="4.5" rx="0.6" fill="currentColor" stroke="none" />
-          <line x1="16" y1="8" x2="18" y2="6.5" />
+        <svg {...common} data-zone-motor="plan">
+          <rect x="1.5" y="6" width="21" height="12" rx="1.2" fill="#f1f5f9" />
+          <line x1="3" y1="7.5" x2="21" y2="16.5" strokeWidth="1.5" />
+          <line x1="3" y1="16.5" x2="21" y2="7.5" strokeWidth="1.5" />
+          <line x1="12" y1="7" x2="12" y2="4.5" strokeWidth="1.5" />
+          <rect x="8.5" y="1.5" width="7" height="4.5" rx=".8" fill="currentColor" />
+          <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
         </svg>
       );
 

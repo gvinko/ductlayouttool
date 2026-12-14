@@ -7,7 +7,7 @@ import BranchFittingPlan from '@/components/BranchFittingPlan';
 import { branchEnvelope, branchCutInSize } from '@/lib/branchFitting';
 import { indoorReference } from '@/data/indoorReferences';
 import { ECHO_LOGO } from '@/assets/echoLogo';
-import { IndoorUnitPlan, OutdoorUnitPlan, FanSectionPlan, CoilSectionPlan } from '@/components/UnitSymbol';
+import { IndoorUnitPlan, OutdoorUnitPlan, FanSectionPlan, CoilSectionPlan, SupplyPlenumPlan } from '@/components/UnitSymbol';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -2840,14 +2840,14 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const ux = (p1.x - p0.x) / best.len;
     const uy = (p1.y - p0.y) / best.len;
     const along = clamp((best.qx - p0.x) * ux + (best.qy - p0.y) * uy, half, best.len - half);
-    const placed = { ...fitted, cx: p0.x + ux * along, cy: p0.y + uy * along, rot: normDeg(Math.atan2(uy, ux) * 180 / Math.PI) };
-    const pw = portInfo(placed, 'w', ppm);
-    const pe = portInfo(placed, 'e', ppm);
-    const up = Math.hypot(pw.x - p0.x, pw.y - p0.y) <= Math.hypot(pe.x - p0.x, pe.y - p0.y) ? 'w' : 'e';
-    const down = up === 'w' ? 'e' : 'w';
+    const fromAtStart = Math.hypot(r.a.x - p0.x, r.a.y - p0.y) <= Math.hypot(r.a.x - p1.x, r.a.y - p1.y);
+    const turn = normDeg(Math.atan2(uy, ux) * 180 / Math.PI + (fromAtStart ? 0 : 180));
+    const placed = { ...fitted, cx: p0.x + ux * along, cy: p0.y + uy * along, rot: turn, ...(branch ? { branchInletPort: 'w' } : {}) };
+    const up = 'w';
+    const down = 'e';
     const keep = r.conn.bends?.length > 0;
-    const bendsA = keep ? r.pts.slice(1, i).map((q) => ({ x: q.x, y: q.y })) : [];
-    const bendsB = keep ? r.pts.slice(i, -1).map((q) => ({ x: q.x, y: q.y })) : [];
+    const bendsA = keep ? (fromAtStart ? r.pts.slice(1, i) : r.pts.slice(i + 1, -1).reverse()).map((q) => ({ x: q.x, y: q.y })) : [];
+    const bendsB = keep ? (fromAtStart ? r.pts.slice(i + 1, -1) : r.pts.slice(1, i - 1).reverse()).map((q) => ({ x: q.x, y: q.y })) : [];
     const first = { ...r.conn, id: crypto.randomUUID(), to: { itemId: zone.id, portId: up }, bends: bendsA.length ? bendsA : undefined };
     const second = { ...r.conn, id: crypto.randomUUID(), from: { itemId: zone.id, portId: down }, bends: bendsB.length ? bendsB : undefined };
     setItems((current) => current.map((it) => (it.id === zone.id ? placed : it)));
@@ -5135,6 +5135,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       const [w, d] = footprintMm(item);
       return <IndoorUnitPlan w={w} d={d} reference={indoorReference(item.spec?.model)} />;
     }
+    if (item.type === 'saplenum') {
+      const [w, d] = footprintMm(item);
+      return <SupplyPlenumPlan w={w} d={d} spigots={spigotCount(item.spec?.size, 2)} sizeText={item.spec?.size} />;
+    }
     if ((item.type === 'bto' || item.type === 'dbto') && item.branchGeometry === 1) return <BranchFittingPlan type={item.type} spec={item.spec} />;
     if (item.type === 'outdoor') {
       const [w, d] = footprintMm(item);
@@ -6059,7 +6063,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   const p = portInfo(it, d.id, ppm);
                   const { ux, uy } = p;
                   const mm = portSizeMm(it, d.id);
-                  const inlet = d.id === 'w';
+                  const inlet = d.id === (it.branchInletPort || 'w');
                   const k = Math.min(inv, 2.5);
                   const g = 5 * k;
                   const L = 15 * k;

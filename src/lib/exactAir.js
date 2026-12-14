@@ -14,7 +14,7 @@ const SMALL_MAX = 300;
 export const EAR = {
   earbig: { name: 'Big Exact Air Regulator (B-EAR)', code: 'B-EAR', inlet: [400, 350, 450, 500, 550, 300, 250, 200], out: [250, 200, 300, 350, 400, 150], maxOut: 6, defOut: 3, foot: [950, 765] },
   earmini: { name: 'Mini Exact Air Regulator (M-EAR)', code: 'M-EAR', inlet: [300, 250, 350, 400, 200], out: [250, 200, 300, 150], maxOut: 2, defOut: 2, foot: [420, 380] },
-  earclip: { name: 'Clip-in Exact Air Regulator (C-EAR)', code: 'C-EAR', inlet: [250, 200, 300], out: [250, 200, 300], maxOut: 1, defOut: 1, foot: [300, 380] },
+  earclip: { name: 'Clip-in Exact Air Regulator (C-EAR)', code: 'C-EAR', inlet: [250, 200, 300], out: [250, 200, 300], maxOut: 1, defOut: 1, foot: [380, 200] },
 };
 
 export function earCount(type, spec = {}) {
