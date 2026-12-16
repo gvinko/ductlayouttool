@@ -207,6 +207,8 @@ try {
   assert.ok(d.connections.every((c) => c.flow && c.auto));
   const ids = new Set(d.items.map((i) => i.id));
   assert.ok(d.connections.every((c) => ids.has(c.from.itemId) && ids.has(c.to.itemId)));
+  const grille = d.items.find((i) => i.type === 'return');
+  assert.ok(d.items.every((i) => i === grille || Math.hypot(i.cx - grille.cx, i.cy - grille.cy) > 0.6 * PPM), 'the return grille sits clear of every other part');
   // No loops: no duct is much longer than the straight line between its ends.
   const loops = await page.evaluate(() => [...document.querySelectorAll('svg path[stroke="transparent"]')].map((p) => { const L = p.getTotalLength(); const a = p.getPointAtLength(0); const b = p.getPointAtLength(L); return { L, ratio: L / Math.hypot(a.x - b.x, a.y - b.y) }; }).filter((r) => r.ratio > 1.6 && r.L > 60));
   assert.deepEqual(loops, [], 'ducts run without loops');

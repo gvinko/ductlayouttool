@@ -152,9 +152,7 @@ export function buildLayout(rooms, opts) {
   const outDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
   const solid = [fcu, plenum].map((i) => ({ x: i.cx, y: i.cy, r: ctx.itemBox(i) }));
   const inSolid = (p, pad) => solid.some((b) => Math.abs(p.x - b.x) < b.r.w / 2 + pad && Math.abs(p.y - b.y) < b.r.h / 2 + pad);
-  // The return grille goes in the hall (or where the user put it): keep motors off it.
-  const hall = keep.find((i) => i.type === 'return') || rooms.find((r) => r.type === 'hall');
-  const placed = hall ? [hall.cx != null ? { x: hall.cx, y: hall.cy } : { x: (hall.x1 + hall.x2) / 2, y: (hall.y1 + hall.y2) / 2 }] : [];
+  const placed = [];
   const placeMotor = (z, spigot, size) => {
     const c = centre(z);
     const from = ctx.portInfo(plenum, spigot);
@@ -165,7 +163,7 @@ export function buildLayout(rooms, opts) {
     const face = Math.atan2(from.uy, from.ux);
     for (const m of reach) for (let a = -100; a <= 100; a += 20) {
       const at = { x: from.x + Math.cos(face + (a * Math.PI) / 180) * m * ppm, y: from.y + Math.sin(face + (a * Math.PI) / 180) * m * ppm };
-      if (inSolid(at, 0.35 * ppm) || placed.some((p, k) => dist(p, at) < (hall && k === 0 ? 1.1 : 0.8) * ppm)) continue;
+      if (inSolid(at, 0.35 * ppm) || placed.some((p) => dist(p, at) < 0.8 * ppm)) continue;
       for (let deg = 0; deg < 360; deg += 30) {
         const u = { x: Math.cos((deg * Math.PI) / 180), y: Math.sin((deg * Math.PI) / 180) };
         const feed = flexRoute(from, { x: at.x - u.x * 0.15 * ppm, y: at.y - u.y * 0.15 * ppm, ux: -u.x, uy: -u.y }, [], radius);
@@ -324,6 +322,21 @@ export function buildLayout(rooms, opts) {
   const ra = keptRa || ctx.newItem('return', { size: grille, box: 'None' }, { x: (raRoom.x1 + raRoom.x2) / 2, y: (raRoom.y1 + raRoom.y2) / 2 });
   const raMm = ductMmFor(unitLps, 350);
   if (!keptRa) {
+    // Clear spot in that room: off the fittings and outlets, under as little supply duct as possible, near the unit.
+    const byId = new Map([...keep, ...items, fcu].map((i) => [i.id, i]));
+    const ducts = connections.map((c) => ctx.route(c, byId.get(c.from.itemId), byId.get(c.to.itemId)).pts);
+    const box = ctx.itemBox(ra);
+    const pad = { x: Math.min((raRoom.x2 - raRoom.x1) / 2, box.w / 2 + 0.1 * ppm), y: Math.min((raRoom.y2 - raRoom.y1) / 2, box.h / 2 + 0.1 * ppm) };
+    let spot = null;
+    for (let a = 0; a <= 16; a += 1) for (let b = 0; b <= 4; b += 1) {
+      const at = { x: raRoom.x1 + pad.x + ((raRoom.x2 - raRoom.x1 - 2 * pad.x) * a) / 16, y: raRoom.y1 + pad.y + ((raRoom.y2 - raRoom.y1 - 2 * pad.y) * b) / 4 };
+      const blocked = items.filter((i) => { const o = ctx.itemBox(i); return Math.abs(i.cx - at.x) < (Math.max(o.w, o.h) + Math.max(box.w, box.h)) / 2 + 0.1 * ppm && Math.abs(i.cy - at.y) < (Math.max(o.w, o.h) + Math.max(box.w, box.h)) / 2 + 0.1 * ppm; }).length;
+      const under = ducts.filter((pts) => pts.some((q) => Math.abs(q.x - at.x) < box.w / 2 + 0.15 * ppm && Math.abs(q.y - at.y) < box.h / 2 + 0.15 * ppm)).length;
+      const cost = blocked * 50 + under * 8 + dist(at, fcuPt) / ppm;
+      if (!spot || cost < spot.cost) spot = { cost, at };
+    }
+    ra.cx = spot.at.x;
+    ra.cy = spot.at.y;
     // Turn the grille box so its spigot faces an easy run back to the unit.
     const turns = [0, 90, 180, 270].map((rot) => {
       const to = { ...ra, rot };
