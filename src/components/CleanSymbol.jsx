@@ -1,4 +1,4 @@
-// "Clean" plan symbols: small, quiet shapes for the on-screen design view (Cooledge-style).
+// "Clean" plan symbols: small, quiet shapes for the on-screen design view.
 // The CAD symbols (HvacSymbol and friends) stay for the CAD style and shop drawings.
 // Each draws inside the part's real footprint box (viewBox 0 0 100 100, stretched to fit).
 const LINE = '#64748b';
@@ -76,7 +76,7 @@ export function CleanIndoor({ w, d, kw = '', kind = 'indoor' }) {
     <svg viewBox={`0 0 ${w} ${d}`} width="100%" height="100%" preserveAspectRatio="none" overflow="visible" aria-hidden="true">
       <rect x={0} y={0} width={w} height={d} rx={r} fill="#eef1f5" stroke="#475569" strokeWidth={1.8} {...nss} />
       {kind !== 'fansection' && <rect x={w * 0.04} y={d * 0.05} width={w * 0.92} height={band} rx={r * 0.5} fill="#fde8e8" stroke="#dc2626" strokeOpacity={0.6} strokeWidth={1} {...nss} />}
-      {kind !== 'coilsection' && <rect x={w * 0.04} y={d - d * 0.05 - band} width={w * 0.92} height={band} rx={r * 0.5} fill="#e0f0ff" stroke="#0181fc" strokeOpacity={0.6} strokeWidth={1} {...nss} />}
+      {kind !== 'coilsection' && <rect x={w * 0.04} y={d - d * 0.05 - band} width={w * 0.92} height={band} rx={r * 0.5} fill="#e0f0ff" stroke="#3346C2" strokeOpacity={0.6} strokeWidth={1} {...nss} />}
       {kind === 'coilsection' && Array.from({ length: 9 }, (_, i) => (
         <line key={i} x1={w * (0.1 + i * 0.1)} y1={d * 0.3} x2={w * (0.1 + i * 0.1)} y2={d * 0.7} stroke="#94a3b8" strokeWidth={1} {...nss} />
       ))}

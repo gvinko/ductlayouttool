@@ -180,11 +180,13 @@ Owner: Gerad (Echo Air Conditioning). He's an HVAC sales and design engineer, no
 - Big body = three faces; a face takes one large outlet (14"/16") or a pair up to 12". `earOptions` only offers sizes that still fit and `earNormalize` shrinks extras to 12" when the count changes. The face layout is read from the E-BEAR 1 data sheet — check against the price book before changing.
 - Catalogue fields can now carry `def` (default value), `show(spec)` (hide in the panel) and `ear` (options from `earOptions`).
 
-## Look (8 Dec 2026, matched to Cooledge's app)
+## Look (own identity since 16 Dec 2026)
+
+- DuctPlanner has its own look. Never match another product's colours, layout, icons or wording. Competitor research is for workflows and missing features only.
 
 - App frame `src/layouts/OwnerLayout.jsx`: white left sidebar (Create project, Projects, Backup, theme, Echo logo) + 44px white title bar. Pages set the title through the outlet context `setScreen({ title, subtitle, drawing })`. While a drawing is open the sidebar folds to icons and shows nothing that leaves the drawing (unsaved work only closes through the drawing's own Projects button). Phones: no sidebar, Backup sits in the title bar.
 - Projects home: stat cards (`StatCard`), New project form, Jobs table. Sidebar "Create project" fires the `dp:new-project` window event; Phase1 focuses the form.
-- Colours in `src/theme.css` only: blue `--primary` #0181FC, light grey page, white cards; navy `--brand-navy` and cyan `--brand-cyan` are only used in the logo mark. Font Inter.
+- Colours in `src/theme.css` only: indigo `--primary` (DuctPlanner's original hue), light grey page, white cards; `--brand-navy` and `--brand-cyan` are only used in the logo mark. Font Inter.
 - Parts library pictures: `src/assets/editor-fittings/*.svg` (104×72, galvanised style), picked by `PART_PREVIEW` in DrawingWorkspace.jsx. Most were drawn by `tools/make_icons.py` (python3 tools/make_icons.py src/assets/editor-fittings); the drawing itself keeps the CAD plan symbols.
 - Browser tests find the new-project form by placeholder ("Customer name", "Suburb") and the "New project" button: keep those words, and keep them out of other placeholders and button names on the page (placeholder matching is by part of the text, so "…suburb" in the search box broke the tests; the sidebar button is "Create project" for the same reason).
 
@@ -195,3 +197,16 @@ Owner: Gerad (Echo Air Conditioning). He's an HVAC sales and design engineer, no
 - CAD is the old look. Exports print whichever style is on screen.
 - Indoor units in Clean style: `CleanIndoor` (CleanSymbol.jsx) — the same look for every brand (grey body, return face on top, supply face on the bottom, pipe dot on the left, kW label), drawn at the real W x D from `unitDims`. Fan / coil sections of two-piece units use it too. CAD style keeps `IndoorUnitPlan`.
 - `unitDims.js` (12 Dec 2026): added ActronAir EVA10AS / EVA20AS / EVA23AS / EVV240S, Fujitsu ARTG72/90LATU and Braemar KDHV / KDHA / SDHS20 sizes. Still no size (fall back to the series outline): Fujitsu ARTG45LHTAC compact, Braemar cassettes, Braemar add-on cooling (no indoor fan unit).
+
+## Commercial release branch (16 Dec 2026)
+
+- Branch `claude/commercial-release` merges `plans-web` main (PRs 28, 29) and Codex's `release/ductplanner-work-dashboard-20261210` (PRs 24-27) into this repo with their real history, so later `plans-web` commits merge with a normal `git merge`.
+- **Fitting shapes** (`src/lib/fittingGeometry.js`): new BTO, DBTO and 1-3 way supply plenums carry `fitGeom: 2`. Outline and connection points come from the same millimetre numbers. Custom sizes / angles sit in `item.fit` (`w e s n`, `sa1-3`, `angS angN angP`, `len`, `flange`, `auto`). Port ids never change. Parts without `fitGeom` keep their saved shape until "Use the accurate shape" is pressed.
+- `portDefs` entries may carry `ang` (degrees, part frame); `portInfo` turns it into `ux, uy`. Use those, not `dir`, for anything that needs the real direction.
+- **Flip**: `flipX` / `flipY` on the item, set through `flipOnSheet` (a true mirror at any angle). Mirroring happens in `portDefs` and on the symbol span.
+- **Flexible routes** (`src/lib/flexRoute.js`): connections with `flow: true` are natural curves worked out from the ports each time, never stored. `locks: [{x,y}]` are points the user fixed. Old connections without `flow` keep their square route until smoothed. Use `run.flat` (few long straights) for labels and cut-ins, `run.pts` for drawing and length.
+- **Unit sizing** (`src/lib/unitSizing.js`): Auto Layout and Checks share one design load = room peaks x `diversity` (saved with the drawing). Never compare a unit with the undiversified total again.
+- **Pipe runs** (`src/lib/pipeRun.js`): total = plan + `riseM`. `maxLen` and `maxRise` are typed from the unit manual; 25 / 50 m are only prompts and never show as a pass.
+- **Auto Layout again**: placed parts carry `auto: true`; outlets moved by hand get `pinned: true` and are kept.
+- **Air by zone** (`src/lib/zoneAirflow.js`) shows in the Checks tab.
+- Tests: `npm test`; browser: `test/browser/commercial-acceptance.mjs`.

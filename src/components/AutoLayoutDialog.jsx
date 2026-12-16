@@ -4,13 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { CLIMATES, ROOM_TYPES } from '@/lib/heatLoad';
 import { suggestModel } from '@/lib/autoLayout';
+import { DIVERSITY_RANGE, designLoad } from '@/lib/unitSizing';
 
-const DIVERSITY = 0.85;
 const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
 
-export default function AutoLayoutDialog({ open, onOpenChange, rooms, climate, onClimate, onRoomPatch, zoneNames, fcuLabel, modelGroups, kwOf, onGenerate }) {
+export default function AutoLayoutDialog({ open, onOpenChange, rooms, climate, onClimate, diversity, onDiversity, onRoomPatch, zoneNames, fcuLabel, modelGroups, kwOf, onGenerate }) {
   const loadKw = rooms.reduce((n, r) => n + r.kw, 0);
-  const needKw = loadKw * DIVERSITY;
+  const needKw = designLoad(loadKw, diversity);
   const allModels = useMemo(() => modelGroups.flatMap((g) => g.models), [modelGroups]);
   const suggested = useMemo(() => suggestModel(allModels.filter((m) => /High static Single Phase R32/i.test(m)), needKw, kwOf) || suggestModel(allModels, needKw, kwOf), [allModels, needKw, kwOf]);
   const [model, setModel] = useState('');
@@ -83,7 +83,7 @@ export default function AutoLayoutDialog({ open, onOpenChange, rooms, climate, o
               <div className="text-base font-semibold tabular-nums">{`${loadKw.toFixed(1)} kW`}</div>
             </div>
             <div className="rounded-md bg-muted/50 p-2">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{`At ${Math.round(DIVERSITY * 100)}% diversity`}</div>
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Design load</div>
               <div className="text-base font-semibold tabular-nums">{`${needKw.toFixed(1)} kW`}</div>
             </div>
             <div className="rounded-md bg-muted/50 p-2">
@@ -91,6 +91,13 @@ export default function AutoLayoutDialog({ open, onOpenChange, rooms, climate, o
               <div className="text-base font-semibold tabular-nums">{zonesUsed.size}</div>
             </div>
           </div>
+
+          <label className="flex items-center gap-2 text-xs">
+            <span className="text-muted-foreground">Diversity (rooms peaking at once)</span>
+            <select className="ml-auto h-9 rounded-md border border-input bg-background px-2 text-sm" value={Math.round(diversity * 100)} onChange={(e) => onDiversity(Number(e.target.value) / 100)}>
+              {Array.from({ length: Math.round((DIVERSITY_RANGE[1] - DIVERSITY_RANGE[0]) * 20) + 1 }, (_, i) => Math.round(DIVERSITY_RANGE[0] * 100) + i * 5).map((v) => <option key={v} value={v}>{`${v}%${v === 85 ? ' (starting value)' : v === 100 ? ' (all rooms at once)' : ''}`}</option>)}
+            </select>
+          </label>
 
           {fcuLabel ? (
             <p className="text-xs text-muted-foreground">{`Using the indoor unit already on the plan: ${fcuLabel}. Its supply side must be clear.`}</p>

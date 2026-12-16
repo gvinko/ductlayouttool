@@ -76,7 +76,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
  * ctx: { newItem(type, spec, at, extra), portInfo(item, portId), itemBox(item), btoSizes, raGrilles }
  */
 export function buildLayout(rooms, opts) {
-  const { option, ppm, ctx } = opts;
+  const { option, ppm, ctx, keep = [] } = opts;
   const notes = [];
   const items = [];
   const connections = [];
@@ -117,28 +117,50 @@ export function buildLayout(rooms, opts) {
     z.lps = (unitLps * z.coolW) / totalW;
   });
 
+  // Outlets the user placed or moved stay where they are and are fed as they stand.
+  const within = (r, i) => i.cx >= r.x1 && i.cx <= r.x2 && i.cy >= r.y1 && i.cy <= r.y2;
+  const keptOutlets = (r) => keep.filter((i) => i.type === 'supply' && within(r, i));
+
   // 3. S/A plenum bolted to the FCU supply face.
   const spigots = Math.min(3, zones.length);
   const perSpigot = Array.from({ length: spigots }, () => []);
-  zones.forEach((z, i) => perSpigot[i % spigots].push(z));
-  const maxSpigotLps = Math.max(...perSpigot.map((g) => g.reduce((n, z) => n + z.lps, 0)));
   const sa = ctx.portInfo(fcu, 'sa');
+  const [dx, dy] = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] }[sa.dir] || [0, 1];
+  // Zones side by side in the same order as the spigots, so ducts don't cross each other.
+  const across = (z) => z.rooms.reduce((n, r) => n + ((r.x1 + r.x2) / 2) * dy - ((r.y1 + r.y2) / 2) * dx, 0) / z.rooms.length;
+  zones.sort((a, b) => across(a) - across(b));
+  zones.forEach((z, i) => perSpigot[Math.floor((i * spigots) / zones.length)].push(z));
+  const maxSpigotLps = Math.max(...perSpigot.map((g) => g.reduce((n, z) => n + z.lps, 0)));
   const plenumDraft = ctx.newItem('saplenum', { size: plenumSize(spigots, maxSpigotLps) }, { x: sa.x, y: sa.y }, { rot: fcu.rot || 0 });
   const pBox = ctx.itemBox(plenumDraft);
-  const [dx, dy] = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] }[sa.dir] || [0, 1];
   const plenum = { ...plenumDraft, cx: sa.x + (dx * pBox.uh) / 2, cy: sa.y + (dy * pBox.uh) / 2 };
   items.push(plenum);
   joins.push({ id: id(), a: { itemId: fcu.id, portId: 'sa' }, b: { itemId: plenum.id, portId: 'in' } });
 
   // 4. Zone motors in a row past the plenum, then outlets in each room.
-  const rowY = plenum.cy + pBox.h / 2 + 1.3 * ppm;
+  const shared = zones.length > spigots;
+  const rowOut = pBox.uh / 2 + (shared ? 2.6 : 1.3) * ppm;
+  const outDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
   const zoneCount = zones.length;
   let flexWorld = 0;
   const link = (fromItem, fromPort, toItem, toPort, size, type = 'flex') => {
     const a = ctx.portInfo(fromItem, fromPort);
     const b = ctx.portInfo(toItem, toPort);
     flexWorld += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-    connections.push({ id: id(), type, size, from: { itemId: fromItem.id, portId: fromPort }, to: { itemId: toItem.id, portId: toPort }, auto: true });
+    connections.push({ id: id(), type, size, flow: true, from: { itemId: fromItem.id, portId: fromPort }, to: { itemId: toItem.id, portId: toPort }, auto: true });
+  };
+
+  // A branch fitting on the way from `feed` to `next`, turned along the trunk with its branch toward `side`.
+  const placeBranch = (feed, side, next, size) => {
+    const f = ctx.portInfo(feed.item, feed.port);
+    const n = { x: next.cx, y: next.cy };
+    const len = dist(f, n) || 1;
+    const u = { x: (n.x - f.x) / len, y: (n.y - f.y) / len };
+    const t = ((side.cx - f.x) * u.x + (side.cy - f.y) * u.y) / len;
+    const along = Math.max(Math.min(0.9 * ppm, len * 0.5), Math.min(0.7, Math.max(0.2, t - 0.15)) * len);
+    const right = u.x * (side.cy - f.y) - u.y * (side.cx - f.x) >= 0; // branch side of the trunk, sheet coordinates
+    const rot = (((Math.round((Math.atan2(u.y, u.x) * 1800) / Math.PI) / 10) % 360) + 360) % 360;
+    return ctx.newItem('bto', { size }, { x: f.x + u.x * along, y: f.y + u.y * along }, { rot, ...(right ? {} : { flipY: true }) });
   };
 
   const outletCap = option === 'economy' ? neckLps(300) : neckLps(250);
@@ -147,8 +169,8 @@ export function buildLayout(rooms, opts) {
   const zoneMotors = [];
 
   zones.forEach((z, zi) => {
-    const x = plenum.cx + (zi - (zoneCount - 1) / 2) * 1.1 * ppm;
-    const motor = ctx.newItem('zone', { size: zoneSize(z.lps), cable: '12m', zone: z.name }, { x, y: rowY });
+    const off = (zi - (zoneCount - 1) / 2) * 1.1 * ppm;
+    const motor = ctx.newItem('zone', { size: zoneSize(z.lps), cable: '12m', zone: z.name }, { x: plenum.cx + dx * rowOut + dy * off, y: plenum.cy + dy * rowOut - dx * off }, { rot: (outDeg + 360) % 360 });
     items.push(motor);
     zoneMotors.push({ zone: z, motor });
 
@@ -157,6 +179,14 @@ export function buildLayout(rooms, opts) {
     z.rooms.forEach((r) => {
       if (r.type === 'hall' && z.rooms.length > 1) return; // halls take the return, not supply
       const roomLps = (unitLps * r.coolW) / totalW;
+      const kept = keptOutlets(r);
+      if (kept.length) {
+        const share = roomLps / kept.length;
+        kept.forEach((d) => outlets.push({ item: d, lps: share, mm: ctx.neckMm(d), room: r }));
+        outletCount += kept.length;
+        if (kept.some((d) => neckLps(ctx.neckMm(d)) < share * 0.9)) notes.push(`${r.name}: the outlets you placed are small for its air — add one or go up a neck size.`);
+        return;
+      }
       const n = Math.max(1, Math.ceil(roomLps / outletCap));
       const each = roomLps / n;
       const neck = neckChoices.find((mm) => neckLps(mm) >= each) || neckChoices[neckChoices.length - 1];
@@ -181,9 +211,8 @@ export function buildLayout(rooms, opts) {
         return;
       }
       const next = outlets[k + 1].item;
-      const at = { x: (o.item.cx + next.cx) / 2, y: Math.min(o.item.cy, next.cy) - 0.6 * ppm };
       const throughMm = ductMmFor(remaining - o.lps, 200);
-      const bto = ctx.newItem('bto', { size: btoSize(runMm, throughMm, o.mm, ctx.btoSizes) }, at);
+      const bto = placeBranch(feed, o.item, next, btoSize(runMm, throughMm, o.mm, ctx.btoSizes));
       items.push(bto);
       link(feed.item, feed.port, bto, 'w', runMm);
       link(bto, 's', o.item, 'n', o.mm);
@@ -212,8 +241,7 @@ export function buildLayout(rooms, opts) {
         link(feed.item, feed.port, m, 'w', zMm);
         return;
       }
-      const at = { x: m.cx - 0.7 * ppm, y: (plenum.cy + m.cy) / 2 };
-      const bto = ctx.newItem('bto', { size: btoSize(ductMmFor(left, 250), ductMmFor(left - zLps, 250), zMm, ctx.btoSizes) }, at);
+      const bto = placeBranch(feed, m, motors[k + 1], btoSize(ductMmFor(left, 250), ductMmFor(left - zLps, 250), zMm, ctx.btoSizes));
       items.push(bto);
       link(feed.item, feed.port, bto, 'w', ductMmFor(left, 250));
       link(bto, 's', m, 'w', zMm);
@@ -227,8 +255,9 @@ export function buildLayout(rooms, opts) {
   const raRoom = rooms.find((r) => r.type === 'hall')
     || [...used].sort((a, b) => dist({ x: (a.x1 + a.x2) / 2, y: (a.y1 + a.y2) / 2 }, fcuPt) - dist({ x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2 }, fcuPt))[0];
   const grille = raGrilleFor(unitLps, ctx.raGrilles);
-  const ra = ctx.newItem('return', { size: grille, box: 'None' }, { x: (raRoom.x1 + raRoom.x2) / 2, y: (raRoom.y1 + raRoom.y2) / 2 });
-  items.push(ra);
+  const keptRa = keep.find((i) => i.type === 'return');
+  const ra = keptRa || ctx.newItem('return', { size: grille, box: 'None' }, { x: (raRoom.x1 + raRoom.x2) / 2, y: (raRoom.y1 + raRoom.y2) / 2 });
+  if (!keptRa) items.push(ra);
   const raMm = ductMmFor(unitLps, 350);
   if (unitLps / 1000 / ((Math.PI * 0.45 ** 2) / 4) > 5.5) notes.push('Return air is above 5.5 m/s in one 450 duct — consider a second return grille.');
   link(ra, 'ra1', fcu, 'ra', raMm, 'return');

@@ -5,6 +5,12 @@ import ApperIcon from '@/components/ApperIcon';
 import HvacSymbol from '@/components/HvacSymbol';
 import EditorFittingIcon from '@/components/EditorFittingIcon';
 import BranchFittingPlan from '@/components/BranchFittingPlan';
+import FittingPlan from '@/components/FittingPlan';
+import { FIT_GEOM, FLIP_TYPES, SHAPED_TYPES, fitAngles, fitSizes, fittingShape, flipOnSheet, flipPort, isShaped, matchDuctSizes, shapedPorts } from '@/lib/fittingGeometry';
+import { flatten, flexRoute, insertLock, midHandles, minRadius, nearestOnRoute, pruneLocks } from '@/lib/flexRoute';
+import { DEFAULT_DIVERSITY, assessCapacity, cleanDiversity } from '@/lib/unitSizing';
+import { pipeRun } from '@/lib/pipeRun';
+import { zoneAdequacy } from '@/lib/zoneAirflow';
 import { branchEnvelope, branchCutInSize } from '@/lib/branchFitting';
 import { indoorReference } from '@/data/indoorReferences';
 import { ECHO_LOGO } from '@/assets/echoLogo';
@@ -503,6 +509,11 @@ function spread(n, fy, dir, air, prefix) {
 // Connection points in the part's own (unrotated) frame: fx/fy are fractions of
 // its width/depth, dir is the way a duct leaves. They rotate with the part.
 function portDefs(item) {
+  const defs = isShaped(item) ? shapedPorts(item) : partPorts(item);
+  return item.flipX || item.flipY ? defs.map((d) => flipPort(d, item.flipX, item.flipY)) : defs;
+}
+
+function partPorts(item) {
   if (EAR[item.type]) return earPorts(item.type, item.spec || {});
   switch (item.type) {
     case 'indoor':
@@ -767,6 +778,7 @@ function shortSpec(item) {
   if (item.type === 'transition') { const t = transDims(item); return `${t.a.label}→${t.b.label}`; }
   if (EAR[item.type]) return earShort(item.type, item.spec || {});
   if (item.ductSize && item.onRun) return item.ductSize;
+  if (customFitText(item)) return customFitText(item).replace('Custom ', '').replace(' mm', '').replace(/ /g, '');
   const tool = getTool(item.type);
   const field = (tool.specs || []).find((f) => f.short);
   if (!field) return '';
@@ -781,6 +793,7 @@ function outdoorBody(item) {
 
 // Plan footprint in mm, unrotated [W, D]
 function footprintMm(item) {
+  if (isShaped(item)) { const f = fittingShape(item); return [f.w, f.d]; }
   if (item.dims?.w && item.dims?.d) return [item.dims.w, item.dims.d];
   if ((item.type === 'bto' || item.type === 'dbto') && item.branchGeometry === 1) { const b = branchEnvelope(item.type, item.spec?.size); return [b.w, b.d]; }
   if (EAR[item.type]) return EAR[item.type].foot;
@@ -877,8 +890,8 @@ function portInfo(item, portId, ppm) {
   const free = (item.rot || 0) % 90 !== 0; // turned to suit a plan that isn't square on the sheet
   const [x, y] = free ? rotatePt(lx, ly, item.rot) : r === 90 ? [-ly, lx] : r === 180 ? [-lx, -ly] : r === 270 ? [ly, -lx] : [lx, ly];
   const dir = DIR_ORDER[(DIR_ORDER.indexOf(def.dir) + r / 90) % 4];
-  const [ux, uy] = free ? rotatePt(...DIRS[def.dir], item.rot) : DIRS[dir];
-  const exactDuctExit = item.type === 'bto' || item.type === 'dbto' || isZoneMotor(item);
+  const [ux, uy] = def.ang != null ? rotatePt(Math.cos((def.ang * Math.PI) / 180), Math.sin((def.ang * Math.PI) / 180), item.rot || 0) : free ? rotatePt(...DIRS[def.dir], item.rot) : DIRS[dir];
+  const exactDuctExit = isShaped(item) || item.type === 'bto' || item.type === 'dbto' || isZoneMotor(item);
   return { x: item.cx + x, y: item.cy + y, dir, ux, uy, exactDuctExit, air: def.air || null, service: def.service || null, joinOnly: !!def.joinOnly, id: def.id };
 }
 
@@ -897,6 +910,7 @@ function inchesInText(text) {
 
 function portSizeMm(item, portId) {
   const spec = item.spec || {};
+  if (isShaped(item)) return fitSizes(item)[portId] ?? null;
   if (EAR[item.type]) return earPortMm(item.type, spec, portId);
   switch (item.type) {
     case 'saplenum':
@@ -980,6 +994,32 @@ function resolveDuct(type, a, b, pa = null, pb = null, isJoin = false) {
     return { type: need, note: `Switched to ${AIR_NAME[need] || need} duct — that end is on the ${AIR_NAME[need] || need} side.` };
   }
   return { type };
+}
+
+// Natural flex route between two parts (conn.flow). A ceiling diffuser is fed from above, so its duct
+// comes in from whichever side gives the easiest run; every other part is met square to its collar.
+const flowRadius = (conn, ppm) => ((Number(conn.size) || 250) / 1000) * ppm;
+function flowRoute(conn, from, to, ppm) {
+  const radius = flowRadius(conn, ppm);
+  const ends = (item, portId) => (item.type === 'supply' ? SIDE_PORTS.map((d) => portInfo(item, d.id, ppm)) : [portInfo(item, portId, ppm)]);
+  let best = null;
+  ends(from, conn.from.portId).forEach((a) => ends(to, conn.to.portId).forEach((b) => {
+    const pts = flexRoute(a, b, conn.locks || [], radius);
+    const cost = pathLength(pts) * (1 + Math.max(0, 1 - minRadius(pts) / radius));
+    if (!best || cost < best.cost - 1e-6) best = { cost, a, b, pts };
+  }));
+  return best;
+}
+const isFlow = (conn) => !!conn.flow && !isSheet(conn) && !isService(conn);
+const linePath = (pts) => `M${pts.map((q) => `${q.x},${q.y}`).join(' L')}`;
+
+// Sizes typed on a shaped fitting that differ from its catalogue size.
+function customFitText(item) {
+  if (!isShaped(item) || !item.fit) return '';
+  const now = fitSizes(item);
+  const std = fitSizes({ ...item, fit: undefined });
+  if (Object.keys(now).every((k) => now[k] === std[k])) return '';
+  return `Custom ${Object.values(now).join(' / ')} mm`;
 }
 
 function routePoints(a, b) {
@@ -1799,6 +1839,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   const historyRef = useRef({ stack: [], index: -1 });
   // Heat load climate for this drawing, and the auto duct layout preview.
   const [climate, setClimate] = useState(DEFAULT_CLIMATE);
+  const [diversity, setDiversity] = useState(DEFAULT_DIVERSITY); // share of the summed room peaks that happens at once
   const [autoOpen, setAutoOpen] = useState(false);
   const [autoPreview, setAutoPreview] = useState(null); // { options: [...], index }
   const restoringRef = useRef(false);
@@ -1877,7 +1918,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   useEffect(() => { if (selectedId || selectedConnId) setRightTab('selection'); }, [selectedId, selectedConnId]);
 
   // Drafts carry the complete drawing and the durable attachment references.
-  draftSnapshotRef.current = { payload: JSON.stringify({ items, connections, joins, scale, sheet, planAngle, showLabels, showFab, textStyle, layout, pickEdit, sketch, climate }), planFiles: sdk.storage.toUpdateFormat(planFile), photos: sdk.storage.toUpdateFormat(photos) };
+  draftSnapshotRef.current = { payload: JSON.stringify({ items, connections, joins, scale, sheet, planAngle, showLabels, showFab, textStyle, layout, pickEdit, sketch, climate, diversity }), planFiles: sdk.storage.toUpdateFormat(planFile), photos: sdk.storage.toUpdateFormat(photos) };
   function writeDraft() {
     if (dragRef.current || rotateCleanupRef.current) return false;
     try {
@@ -2048,6 +2089,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         setScale(null);
         setSheet(null);
         setClimate(DEFAULT_CLIMATE);
+        setDiversity(DEFAULT_DIVERSITY);
       } else {
         setItems(migrateItems(saved.items));
         setConnections(saved.connections ?? []);
@@ -2062,6 +2104,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         setLayout({ orient: 'landscape', side: 'beside', page2: false, title: '', kind: 'concept', dwgNo: '', refs: '', ...(saved.layout || {}) });
         setPickEdit(saved.pickEdit || null);
         setClimate(saved.climate && CLIMATES[saved.climate] ? saved.climate : DEFAULT_CLIMATE);
+        setDiversity(cleanDiversity(saved.diversity));
         // planFile_c (a real Files field) is the source of truth; an old drawing's inline
         // base64 background is shown as a last resort but won't be re-saved as such.
         setBackground(stored[0]?.url || saved.background || '');
@@ -2152,9 +2195,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const fromItem = items.find((item) => item.id === conn.from.itemId);
     const toItem = items.find((item) => item.id === conn.to.itemId);
     if (!fromItem || !toItem) return null;
-    const a = portInfo(fromItem, conn.from.portId, ppm);
-    const b = portInfo(toItem, conn.to.portId, ppm);
-    const pts = simplifyRoute(conn.bends?.length ? orthoRoute(a, conn.bends, b) : routePoints(a, b));
+    const flow = isFlow(conn) ? flowRoute(conn, fromItem, toItem, ppm) : null;
+    const a = flow ? flow.a : portInfo(fromItem, conn.from.portId, ppm);
+    const b = flow ? flow.b : portInfo(toItem, conn.to.portId, ppm);
+    const pts = flow ? flow.pts : simplifyRoute(conn.bends?.length ? orthoRoute(a, conn.bends, b) : routePoints(a, b));
     const metres = scale ? pathLength(pts) / ppm : null;
     const size = conn.size || getDuct(conn.type).defaultSize;
     const ends = [
@@ -2162,7 +2206,8 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       { tag: toItem.id, mm: portSizeMm(toItem, b.id) },
     ].filter((e) => e.mm);
     const mismatch = isRect(conn) ? [] : ends.filter((e) => e.mm !== size);
-    return { conn, a, b, pts, metres, ends, mismatch };
+    const radius = flowRadius(conn, ppm);
+    return { conn, a, b, pts, metres, ends, mismatch, flow: !!flow, flat: flow ? flatten(pts, radius * 0.2) : pts, tight: !!flow && !!scale && minRadius(pts) < radius * 0.95 };
   }).filter(Boolean), [connections, items, scale, ppm, sketch.length]);
 
   // Canvas connections on fans in sheet metal: either side of a fan fitted in a run,
@@ -2209,7 +2254,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       if (fan) add(fan);
       tool.specs.forEach((field, i) => {
         if (field.noTakeoff || (fan && i === 0)) return;
-        const v = getSpec(item, field);
+        const v = (field.key === 'size' && customFitText(item)) || getSpec(item, field);
         if (v === 'None' || v === CHOOSE_MODEL) return;
         add(field.sheet ? `${field.sheet} — ${v}` : v);
       });
@@ -2317,7 +2362,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       if (fan) add(group, fan);
       tool.specs.forEach((field, i) => {
         if (field.noTakeoff || (fan && i === 0)) return;
-        const v = getSpec(item, field);
+        const v = (field.key === 'size' && customFitText(item)) || getSpec(item, field);
         if (v === 'None' || v === CHOOSE_MODEL) return;
         add(group, field.sheet ? `${field.sheet} — ${v}` : v);
       });
@@ -2341,10 +2386,11 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       if (conn.type === 'pipe') {
         const k = pipeCoil(conn).idx ?? -1;
         const c = coils.get(k) || { m: 0, n: 0 };
-        c.m += metres || 0;
+        const rise = Number(conn.riseM) > 0 ? Number(conn.riseM) : 0;
+        c.m += (metres || 0) + rise;
         c.n += 1;
         coils.set(k, c);
-        if (conn.trunking && conn.trunking !== 'None' && (Number(conn.trunkM) > 0 || metres > 0)) trunks.set(conn.trunking, (trunks.get(conn.trunking) || 0) + (Number(conn.trunkM) || metres || 0));
+        if (conn.trunking && conn.trunking !== 'None' && (Number(conn.trunkM) > 0 || metres > 0)) trunks.set(conn.trunking, (trunks.get(conn.trunking) || 0) + (Number(conn.trunkM) || (metres || 0) + rise));
         if (conn.topUp && Number(conn.topUpKg) > 0) topUpKg += Number(conn.topUpKg);
         return;
       }
@@ -2501,6 +2547,13 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   }, [sketch, items, connections, joins, rooms]);
   const runLs = (s) => (Number(s?.ls) > 0 ? Number(s.ls) : airflow.runs.get(s?.id)?.lps || 0);
 
+  // Air each zone needs (its share of the unit by heat load) against what its outlets can pass quietly.
+  const zoneAir = useMemo(() => {
+    const unit = items.filter((i) => !i.remove && (i.type === 'indoor' || i.type === 'coilsection')).reduce((n, i) => n + unitLps(i), 0);
+    const outlets = items.filter((i) => !i.remove && getTool(i.type).role === 'supplyTerm').map((i) => ({ x: i.cx, y: i.cy, lps: Number(i.airflow) > 0 ? Number(i.airflow) : ductLps(portSizeMm(i, 'n') || 250) }));
+    return zoneAdequacy(rooms, outlets, unit);
+  }, [items, rooms]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Design checks: airflow, return air, pipe runs, heat load, power.
   const checks = useMemo(() => {
     const out = [];
@@ -2577,6 +2630,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         else out.push({ level: 'ok', group: 'Return air', title: `${name}: return air OK`, detail, itemId: grilles[0].id });
       }
     });
+    runs.forEach((r) => {
+      if (r.tight) out.push({ level: 'warn', group: 'Duct network', title: `${sizeLabel(r.conn.size || 250)} flex bends tighter than its own diameter`, detail: 'Move a fitting or add a locked point to ease the bend. Tight flex bends choke airflow.', connId: r.conn.id });
+    });
+    zoneAir.filter((z) => z.status === 'low').forEach((z) => out.push({ level: 'warn', group: 'Airflow', title: `${z.zone}: short of air (${z.lps} of ${z.need} L/s)`, detail: z.unserved.length ? `No outlet in ${z.unserved.join(', ')}.` : 'Add an outlet or go up a neck size.' }));
     runs.forEach(({ conn, metres }) => {
       if (conn.type !== 'pipe' || conn.existing) return;
       const label = `Pipe ${[conn.from.itemId, conn.to.itemId].map((id) => tags[id]).join(' → ')}`;
@@ -2585,8 +2642,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         return;
       }
       const pc = pipeCalc(conn, metres);
-      if (pc.over) out.push({ level: 'warn', group: 'Refrigerant', title: `${label}: ${fmtM(metres)} m is over the ${pc.max} m limit`, detail: 'Move the condenser closer or check the unit’s maximum pipe length.', connId: conn.id });
-      else out.push({ level: 'ok', group: 'Refrigerant', title: `${label}: ${fmtM(metres)} m — within the ${pc.max} m limit`, detail: conn.topUp ? (pc.kg ? `Top-up ${pc.kg} kg included.` : 'Top-up ticked — enter the spec’d kg.') : 'No top-up included.', connId: conn.id });
+      const made = `${fmtM(pc.plan)} m on plan + ${pc.rise == null ? 'height not entered' : `${fmtM(pc.rise)} m height`}`;
+      if (pc.overLen) out.push({ level: 'warn', group: 'Refrigerant', title: `${label}: ${fmtM(pc.total)} m is over the ${pc.max} m ${pc.maxLenKnown ? 'limit' : 'guide'}`, detail: `${made}. Move the condenser closer or check the unit’s maximum pipe length.`, connId: conn.id });
+      if (pc.overRise) out.push({ level: 'warn', group: 'Refrigerant', title: `${label}: ${fmtM(pc.rise)} m height difference is over the ${pc.maxRise} m limit`, detail: 'Height difference is a separate manufacturer limit from total length.', connId: conn.id });
+      if (!pc.over) out.push({ level: pc.verified ? 'ok' : 'info', group: 'Refrigerant', title: `${label}: ${fmtM(pc.total)} m — ${pc.verified ? `within ${pc.max} m length${pc.maxRise ? ` and ${pc.maxRise} m height` : ''}` : 'not checked against the manual yet'}`, detail: `${made}.${pc.missing.length ? ` Enter the ${pc.missing.join(', ')}.` : ''}`, connId: conn.id });
       if (conn.topUp && !pc.kg) out.push({ level: 'warn', group: 'Refrigerant', title: `${label}: enter the spec’d top-up kg`, detail: 'Top-up is ticked on this run but no kg is entered, so it won’t go on the list.', connId: conn.id });
     });
     const cap = items.filter((i) => !i.remove && (i.type === 'indoor' || i.type === 'coilsection' || i.type === 'splitindoor')).reduce((n, i) => n + unitKw(i), 0);
@@ -2595,9 +2654,11 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       out.push({ level: 'info', group: 'Heat load', title: 'No rooms to estimate', detail: 'Draw zone areas or sketch rooms to scale.' });
     } else if (cap) {
       const detail = `Estimated cooling load about ${load.toFixed(1)} kW over ${rooms.reduce((n, r) => n + r.area, 0).toFixed(0)} m²; units installed ${cap.toFixed(1)} kW.`;
-      if (cap < load * 0.9) out.push({ level: 'warn', group: 'Heat load', title: `Undersized: ${cap.toFixed(1)} kW for about ${load.toFixed(1)} kW`, detail: `${detail} Go up a size or check the zoning diversity.` });
-      else if (cap > load * 1.35) out.push({ level: 'warn', group: 'Heat load', title: `Oversized: ${cap.toFixed(1)} kW for about ${load.toFixed(1)} kW`, detail: `${detail} A smaller unit may run better (less short-cycling).` });
-      else out.push({ level: 'ok', group: 'Heat load', title: `Capacity suits the load (${Math.round((cap / load) * 100)}%)`, detail });
+      const fit = assessCapacity(cap, load, diversity);
+      const basis = `${detail} Design load ${fit.design.toFixed(1)} kW = room peaks x ${Math.round(diversity * 100)}% diversity (set in Auto Layout).`;
+      if (fit.status === 'under') out.push({ level: 'warn', group: 'Heat load', title: `Undersized: ${cap.toFixed(1)} kW for a ${fit.design.toFixed(1)} kW design load`, detail: `${basis} Go up a size, or review the diversity.` });
+      else if (fit.status === 'over') out.push({ level: 'warn', group: 'Heat load', title: `Oversized: ${cap.toFixed(1)} kW for a ${fit.design.toFixed(1)} kW design load`, detail: `${basis} A smaller unit may run better (less short-cycling).` });
+      else if (fit.status === 'ok') out.push({ level: 'ok', group: 'Heat load', title: `Capacity suits the design load (${Math.round(fit.ratio * 100)}%)`, detail: basis });
     } else {
       out.push({ level: 'info', group: 'Heat load', title: `Estimated load about ${load.toFixed(1)} kW`, detail: 'Pick unit models to compare capacity.' });
     }
@@ -2625,15 +2686,14 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       }
     });
     return out;
-  }, [items, connections, joins, runs, rooms, tags, scale, sketch, airflow]);
+  }, [items, connections, joins, runs, rooms, tags, scale, sketch, airflow, diversity]);
   const warnCount = checks.filter((c) => c.level === 'warn').length;
 
   // Pipe run length limit and the (optional) spec'd refrigerant top-up.
   function pipeCalc(conn, metres) {
     const unit = [conn.from.itemId, conn.to.itemId].map((id) => items.find((i) => i.id === id)).find((i) => i && i.type !== 'outdoor');
-    const max = conn.maxLen != null ? Number(conn.maxLen) : unit?.type === 'splitindoor' ? 25 : 50;
     const kg = conn.topUp && Number(conn.topUpKg) > 0 ? Number(conn.topUpKg) : null;
-    return { max, kg, over: metres != null && metres > max };
+    return { ...pipeRun(conn, metres, unit?.type), kg };
   }
 
   // Ticking top-up asks for the kg from the unit's spec.
@@ -2764,6 +2824,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const cy = at ? at.y : el ? (el.clientHeight / 2 - v.y) / v.z : WORLD_H / 2;
     const draft = { id: crypto.randomUUID(), type, cx, cy, rot: partPlacementAngle(type, planAngle), spec: defaultSpec(getTool(type)) };
     if (type === 'bto' || type === 'dbto') draft.branchGeometry = 1;
+    if (SHAPED_TYPES.has(type)) draft.fitGeom = FIT_GEOM;
     if (type === 'custom' && preset) Object.assign(draft, { customName: preset.name, customTag: preset.tag || tagFromName(preset.name), customSize: preset.size || '', qty: Number(preset.qty) > 0 ? Number(preset.qty) : 1 });
     if (type === 'zonearea') {
       // Automatically take the next zone that isn't coloured yet.
@@ -2819,9 +2880,9 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     runs.forEach((r) => {
       if (!r || isService(r.conn) || isSheet(r.conn) || (!branch && r.conn.type === 'return')) return;
       const w = clamp(((r.conn.size || getDuct(r.conn.type).defaultSize) / 1000) * ppm, 5, 40);
-      for (let i = 1; i < r.pts.length; i += 1) {
-        const p0 = r.pts[i - 1];
-        const p1 = r.pts[i];
+      for (let i = 1; i < r.flat.length; i += 1) {
+        const p0 = r.flat[i - 1];
+        const p1 = r.flat[i];
         const dx = p1.x - p0.x;
         const dy = p1.y - p0.y;
         const len2 = dx * dx + dy * dy;
@@ -2840,35 +2901,40 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const zSize = branch
       ? branchCutInSize(zone.type, zone.spec?.size, size, zone.type === 'bto' ? BTO_SIZES : DBTO_SIZES)
       : clip ? earOptions('earclip', 'inlet').find((s) => s.includes(`(${size}mm)`)) : ZONE_SIZES.find((s) => s.includes(`(${size}mm)`));
-    if (!zSize) { toast.message(`No matching ${sizeLabel(size)} fitting for both ends of this run.`); return false; }
-    const fitted = { ...zone, spec: { ...zone.spec, ...(clip ? { inlet: zSize, outlet: zSize } : { size: zSize }) }, ...(branch ? { dims: undefined, branchGeometry: 1 } : {}) };
+    const shaped = isShaped(zone);
+    if (!zSize && !shaped) { toast.message(`No matching ${sizeLabel(size)} fitting for both ends of this run.`); return false; }
+    const fitted = { ...zone, spec: { ...zone.spec, ...(clip ? { inlet: zSize, outlet: zSize } : { size: zSize || zone.spec?.size }) }, ...(shaped ? { fit: { ...(zone.fit || {}), w: zSize ? undefined : size, e: zSize ? undefined : size } } : {}), ...(branch ? { dims: undefined, branchGeometry: 1 } : {}) };
     const box = itemBox(fitted, ppm);
-    const half = Math.max(box.w, box.h) / 2 + 4;
-    if (best.len < half * 2) {
+    const half = (shaped ? box.uw : Math.max(box.w, box.h)) / 2 + 4;
+    const curved = isFlow(r.conn);
+    if ((curved ? pathLength(r.pts) : best.len) < half * 2) {
       toast.message('That straight is too short for this fitting — drop it on a longer section.');
       return false;
     }
-    const p0 = r.pts[i - 1];
-    const p1 = r.pts[i];
+    const p0 = r.flat[i - 1];
+    const p1 = r.flat[i];
     const ux = (p1.x - p0.x) / best.len;
     const uy = (p1.y - p0.y) / best.len;
-    const along = clamp((best.qx - p0.x) * ux + (best.qy - p0.y) * uy, half, best.len - half);
+    const along = best.len < half * 2 ? best.len / 2 : clamp((best.qx - p0.x) * ux + (best.qy - p0.y) * uy, half, best.len - half);
     const fromAtStart = Math.hypot(r.a.x - p0.x, r.a.y - p0.y) <= Math.hypot(r.a.x - p1.x, r.a.y - p1.y);
-    const turn = normDeg(Math.atan2(uy, ux) * 180 / Math.PI + (fromAtStart ? 0 : 180));
+    const turn = normDeg(Math.atan2(uy, ux) * 180 / Math.PI + (fromAtStart ? 0 : 180) + (zone.flipX ? 180 : 0));
     const placed = { ...fitted, cx: p0.x + ux * along, cy: p0.y + uy * along, rot: turn, ...(branch ? { branchInletPort: 'w' } : {}) };
     const up = 'w';
     const down = 'e';
-    const keep = r.conn.bends?.length > 0;
+    const locks = r.conn.locks || [];
+    const cutAt = nearestOnRoute({ x: placed.cx, y: placed.cy }, r.pts).at;
+    const lockSide = (before) => { const l = locks.filter((q) => { const at = nearestOnRoute(q, r.pts).at; return before ? at < cutAt - half : at > cutAt + half; }); return l.length ? l : undefined; };
+    const keep = !curved && r.conn.bends?.length > 0;
     const bendsA = keep ? (fromAtStart ? r.pts.slice(1, i) : r.pts.slice(i + 1, -1).reverse()).map((q) => ({ x: q.x, y: q.y })) : [];
     const bendsB = keep ? (fromAtStart ? r.pts.slice(i + 1, -1) : r.pts.slice(1, i - 1).reverse()).map((q) => ({ x: q.x, y: q.y })) : [];
-    const first = { ...r.conn, id: crypto.randomUUID(), to: { itemId: zone.id, portId: up }, bends: bendsA.length ? bendsA : undefined };
-    const second = { ...r.conn, id: crypto.randomUUID(), from: { itemId: zone.id, portId: down }, bends: bendsB.length ? bendsB : undefined };
+    const first = { ...r.conn, id: crypto.randomUUID(), to: { itemId: zone.id, portId: up }, bends: bendsA.length ? bendsA : undefined, locks: curved ? lockSide(true) : undefined };
+    const second = { ...r.conn, id: crypto.randomUUID(), from: { itemId: zone.id, portId: down }, bends: bendsB.length ? bendsB : undefined, locks: curved ? lockSide(false) : undefined };
     setItems((current) => current.map((it) => (it.id === zone.id ? placed : it)));
     setConnections((current) => current.flatMap((c) => (c.id === r.conn.id ? [first, second] : [c])));
     setSelectedConnId(null);
     setSelectedId(zone.id);
     markDirty();
-    toast.success(`${tags[zone.id] || (branch ? 'Branch fitting' : 'Zone motor')} cut into the run`, { description: `Sized ${zSize} to suit the duct.` });
+    toast.success(`${tags[zone.id] || (branch ? 'Branch fitting' : 'Zone motor')} cut into the run`, { description: `Sized ${zSize || `${size} mm`} to suit the duct.` });
     return true;
   }
 
@@ -2899,9 +2965,53 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       if (x.kind === 'room') { const xs = [R({ x: x.x1, y: x.y1 }).x, R({ x: x.x2, y: x.y2 }).x]; const ys = [R({ x: x.x1, y: x.y1 }).y, R({ x: x.x2, y: x.y2 }).y]; n.x1 = Math.min(...xs); n.x2 = Math.max(...xs); n.y1 = Math.min(...ys); n.y2 = Math.max(...ys); }
       return n;
     }));
-    setConnections((cur) => cur.map((cn) => (cn.bends?.length ? { ...cn, bends: cn.bends.map(R) } : cn)));
+    setConnections((cur) => cur.map((cn) => (cn.bends?.length || cn.locks?.length ? { ...cn, ...(cn.bends?.length ? { bends: cn.bends.map(R) } : {}), ...(cn.locks?.length ? { locks: cn.locks.map(R) } : {}) } : cn)));
     markDirty();
     toast.message(`Drawing turned 90° ${dir > 0 ? 'clockwise' : 'anticlockwise'}`);
+  }
+
+  // Mirror the selected fitting left-right or top-bottom as seen on the sheet. Every connection keeps
+  // its own identity (inlet stays inlet) and its duct, size and airflow.
+  function flipSelected(axis) {
+    if (!selected || !FLIP_TYPES.has(selected.type) || selected.onRun) return;
+    let next = flipOnSheet(selected, axis);
+    const held = joins.flatMap((j) => [j.a, j.b]).filter((e) => e.itemId === selected.id).map((e) => {
+      const p0 = portInfo(selected, e.portId, ppm);
+      const p1 = portInfo(next, e.portId, ppm);
+      return { dot: p0.ux * p1.ux + p0.uy * p1.uy, dx: p0.x - p1.x, dy: p0.y - p1.y };
+    });
+    if (held.some((h) => h.dot < 0.999 || Math.hypot(h.dx - held[0].dx, h.dy - held[0].dy) > 0.5)) {
+      toast.error('That flip would pull it off the part it is bolted to', { description: 'Unjoin it first, or flip it the other way.' });
+      return;
+    }
+    if (held.length) next = { ...next, cx: next.cx + held[0].dx, cy: next.cy + held[0].dy };
+    setItems((current) => current.map((i) => (i.id === next.id ? next : i)));
+    markDirty();
+  }
+
+  function setFit(patch) {
+    if (!selected) return;
+    const fit = { ...(selected.fit || {}), ...patch };
+    Object.keys(fit).forEach((k) => { if (fit[k] === undefined || fit[k] === '') delete fit[k]; });
+    updateItem(selected.id, { fit: Object.keys(fit).length ? fit : undefined });
+  }
+
+  // Older drawings keep their saved shapes and square routes until this is asked for.
+  function smoothRuns(ids = null) {
+    setConnections((current) => current.map((c) => {
+      if ((ids && !ids.includes(c.id)) || isSheet(c) || isService(c) || (c.flow && !ids)) return c;
+      return { ...c, flow: true, bends: undefined, locks: undefined };
+    }));
+    markDirty();
+    toast.success(ids ? 'Duct smoothed' : 'All flexible ducts smoothed', { description: 'Sizes and connections are unchanged. Undo puts the old route back.' });
+  }
+
+  function startLockDrag(event, run, handle) {
+    if (fingerOnly(event)) return;
+    event.stopPropagation();
+    const p = toWorld(event.clientX, event.clientY);
+    beginDrag({ kind: 'lock', connId: run.conn.id, locks: run.conn.locks || [], index: handle.lock ? handle.i : null, at: { x: handle.x, y: handle.y }, px: p.x, py: p.y, sx: event.clientX, sy: event.clientY, moved: false });
+    event.currentTarget.setPointerCapture(event.pointerId);
   }
 
   function rotateSelected() {
@@ -3160,6 +3270,8 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       // Picking a unit model / body resets the footprint to that series' size.
       if (item.type === 'indoor' && key === 'model') { const p = indoorPreset(value); next.dims = { w: p.w, d: p.d }; next.heightMm = p.h; }
       if ((item.type === 'bto' || item.type === 'dbto') && key === 'size') { next.dims = undefined; next.branchGeometry = 1; }
+      // A catalogue size replaces typed collar sizes; angles and body length stay.
+      if (SHAPED_TYPES.has(item.type) && key === 'size' && item.fit) next.fit = Object.fromEntries(Object.entries(item.fit).filter(([k]) => /^(ang|len|flange|auto)/.test(k)));
       if (SECTION_TYPES.has(item.type) && key === 'model') next.dims = undefined;
       if (item.type === 'outdoor' && key === 'body') next.dimsFromBody = true;
       if (item.type === 'outdoor' && key === 'body') { const b = OUTDOOR_BODIES.find((o) => o.label === value) || OUTDOOR_BODIES[1]; next.dims = { w: b.w, d: b.d }; }
@@ -3253,6 +3365,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       }
     }
     setConnections((current) => current.map((conn) => conn.id === selectedConn.id ? { ...conn, ...patch } : conn));
+    if (patch.size) setItems((current) => current.map((i) => (i.fit?.auto ? matchDuctSizes(i, [{ ...selectedConn, ...patch }]) : i)));
     markDirty();
   }
 
@@ -3721,6 +3834,20 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         return { ...item, cx: clamp(s.cx + dx, 0, WORLD_W), cy: clamp(s.cy + dy, 0, WORLD_H) };
       }));
     } else {
+      if (drag.kind === 'lock') {
+        const at = { x: snap(drag.at.x + p.x - drag.px), y: snap(drag.at.y + p.y - drag.py) };
+        if (drag.index == null) {
+          const run = runs.find((r) => r.conn.id === drag.connId);
+          if (!run) return;
+          const made = insertLock(run.pts, drag.locks, drag.at);
+          drag.locks = made.locks;
+          drag.index = made.index;
+        }
+        const locks = drag.locks.map((q, i) => (i === drag.index ? at : q));
+        setConnections((current) => current.map((c) => (c.id === drag.connId ? { ...c, locks } : c)));
+        markDirty();
+        return;
+      }
       if (drag.kind === 'seg') {
         const pts = drag.interior.map((q) => ({ ...q }));
         const j0 = drag.i - 2;
@@ -3893,8 +4020,19 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       else toast.message('Let go on a connection dot of another part to run a duct.');
       return;
     }
+    if (drag?.kind === 'lock') {
+      // A locked point dropped back on the natural route does nothing, so it goes.
+      const run = drag.moved && runs.find((r) => r.conn.id === drag.connId);
+      if (run?.conn.locks?.length) {
+        const locks = pruneLocks(run.a, run.b, run.conn.locks, flowRadius(run.conn, ppm), Math.max(3, flowRadius(run.conn, ppm) * 0.15));
+        if (locks.length !== run.conn.locks.length) setConnections((current) => current.map((c) => (c.id === drag.connId ? { ...c, locks: locks.length ? locks : undefined } : c)));
+      }
+      return;
+    }
     if (!drag?.moved || drag.kind !== 'item') return;
     const group = drag.group;
+    // Moved by hand: Auto Layout keeps it where it was put.
+    if (items.some((i) => group.includes(i.id) && i.auto && !i.pinned)) setItems((current) => current.map((i) => (group.includes(i.id) && i.auto ? { ...i, pinned: true } : i)));
     const members = items.filter((i) => group.includes(i.id));
     const others = items.filter((i) => !group.includes(i.id));
     const reach = JOIN_SCREEN_PX / viewRef.current.z;
@@ -4069,9 +4207,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
 
   // ---- Auto duct layout ----
   const autoCtx = {
-    newItem: (type, spec, at, extra = {}) => ({ id: crypto.randomUUID(), type, cx: at.x, cy: at.y, rot: 0, spec: { ...defaultSpec(getTool(type)), ...spec }, ...(['bto', 'dbto'].includes(type) ? { branchGeometry: 1 } : {}), ...extra }),
+    newItem: (type, spec, at, extra = {}) => ({ id: crypto.randomUUID(), type, cx: at.x, cy: at.y, rot: 0, spec: { ...defaultSpec(getTool(type)), ...spec }, ...(['bto', 'dbto'].includes(type) ? { branchGeometry: 1 } : {}), ...(SHAPED_TYPES.has(type) ? { fitGeom: FIT_GEOM } : {}), ...extra }),
     portInfo: (item, portId) => portInfo(item, portId, ppm),
     itemBox: (item) => itemBox(item, ppm),
+    neckMm: (item) => portSizeMm(item, 'n') || 250,
     btoSizes: BTO_SIZES,
     raGrilles: RA_GRILLES,
   };
@@ -4091,21 +4230,29 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
 
   function generateAuto({ model }) {
     const fcu = autoFcu;
+    // Re-running swaps out what Auto Layout placed last time. Anything moved or drawn by hand stays.
+    const isOutlet = (i) => i.type === 'supply' || i.type === 'return';
+    const oldItems = new Set(items.filter((i) => i.auto && !(i.pinned && isOutlet(i))).map((i) => i.id));
+    const oldConns = new Set(connections.filter((c) => c.auto || oldItems.has(c.from.itemId) || oldItems.has(c.to.itemId)).map((c) => c.id));
+    const handDucts = connections.filter((c) => oldConns.has(c.id) && !c.auto).length;
+    const liveConns = connections.filter((c) => !oldConns.has(c.id));
+    const liveJoins = joins.filter((j) => !oldItems.has(j.a.itemId) && !oldItems.has(j.b.itemId));
     if (fcu) {
-      const busy = joins.some((j) => [j.a, j.b].some((e) => e.itemId === fcu.id && e.portId === 'sa'))
-        || connections.some((c) => [c.from, c.to].some((e) => e.itemId === fcu.id && (e.portId === 'sa' || e.portId === 'ra')));
+      const busy = liveJoins.some((j) => [j.a, j.b].some((e) => e.itemId === fcu.id && e.portId === 'sa'))
+        || liveConns.some((c) => [c.from, c.to].some((e) => e.itemId === fcu.id && (e.portId === 'sa' || e.portId === 'ra')));
       if (busy) {
-        toast.error('That indoor unit already has ducts', { description: 'Delete its plenum and duct runs first, or remove the unit and let the layout place one.' });
+        toast.error('That indoor unit has ducts you drew', { description: 'Delete its plenum and duct runs first, or remove the unit and let the layout place one.' });
         return;
       }
     }
+    const loose = items.filter((i) => isOutlet(i) && !i.remove && !i.existing && !oldItems.has(i.id) && !liveConns.some((c) => c.from.itemId === i.id || c.to.itemId === i.id));
     if (!scale && !sketch.length) {
       toast.error('Set the scale first', { description: 'Room sizes need to be in real metres for the load and outlet sizing.' });
       return;
     }
     const list = rooms.map((r) => ({ ...r, coolW: r.kw * 1000 }));
     const unitKwVal = fcu ? unitKw(fcu) : modelKw(model);
-    const options = ['comfort', 'economy'].map((option) => buildLayout(list, { option, fcu, model, unitKw: unitKwVal, ppm, ctx: autoCtx }));
+    const options = ['comfort', 'economy'].map((option) => buildLayout(list, { option, fcu, model, unitKw: unitKwVal, ppm, ctx: autoCtx, keep: loose }));
     const bad = options.find((o) => o.error);
     if (bad) {
       toast.error(bad.error);
@@ -4115,15 +4262,16 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     setSelectedId(null);
     setSelectedConnId(null);
     setSelectedSketchId(null);
-    setAutoPreview({ options, index: 0 });
+    setAutoPreview({ options, index: 0, oldItems, oldConns, handDucts });
   }
 
   function acceptAuto() {
     if (!autoPreview) return;
     const o = autoPreview.options[autoPreview.index];
-    setItems((current) => [...current, ...o.items]);
-    setConnections((current) => [...current, ...o.connections]);
-    setJoins((current) => [...current, ...o.joins]);
+    const { oldItems, oldConns } = autoPreview;
+    setItems((current) => [...current.filter((i) => !oldItems.has(i.id)), ...o.items.map((i) => (i.type === 'indoor' ? i : { ...i, auto: true }))]);
+    setConnections((current) => [...current.filter((c) => !oldConns.has(c.id)), ...o.connections]);
+    setJoins((current) => [...current.filter((j) => !oldItems.has(j.a.itemId) && !oldItems.has(j.b.itemId)), ...o.joins]);
     setAutoPreview(null);
     markDirty();
     toast.success(`${o.summary.title} added`, { description: 'Everything is editable — drag outlets to suit lights and trusses. Undo removes it.' });
@@ -4317,7 +4465,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       const w = b.w * k;
       const h = b.h * k;
       const free = (it.rot || 0) % 90 !== 0 ? it.rot : 0;
-      dxf.poly('EQUIP', [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => { const [dx, dy] = rotatePt(x / 2, y / 2, free); return { x: c.x + dx, y: c.y + dy }; }), true);
+      if (isShaped(it)) {
+        const f = fittingShape(it);
+        dxf.poly('EQUIP', f.outline.map((q) => { const [dx, dy] = rotatePt((q.x - f.w / 2) * (it.flipX ? -1 : 1), (q.y - f.d / 2) * (it.flipY ? -1 : 1), it.rot || 0); return { x: c.x + dx, y: c.y + dy }; }), true);
+      } else dxf.poly('EQUIP', [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => { const [dx, dy] = rotatePt(x / 2, y / 2, free); return { x: c.x + dx, y: c.y + dy }; }), true);
       dxf.text('TEXT', c.x - w / 2, c.y + h / 2 + th * 1.2, th * 0.9, `${tags[it.id] || ''} ${shortSpec(it) || ''}`.trim());
     });
     const blob = new Blob([dxf.toString()], { type: 'application/dxf' });
@@ -4874,8 +5025,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     // Size the duct to the spigot it starts from (or the one it ends on).
     const sa = portSizeMm(a, portInfo(a, pendingPort.portId, ppm).id);
     const sb = portSizeMm(b, portInfo(b, portId, ppm).id);
-    const size = sa || sb || getDuct(res.type).defaultSize;
-    if (sa && sb && sa !== sb) {
+    // A fitting set to take its sizes from the ducts follows the other end.
+    const auto = (it) => isShaped(it) && it.fit?.auto;
+    const size = (auto(a) && !auto(b) ? sb || sa : sa || sb) || getDuct(res.type).defaultSize;
+    if (sa && sb && sa !== sb && !auto(a) && !auto(b)) {
       toast.warning('Spigot sizes don’t match', { description: `${tags[a.id]} is ${sizeLabel(sa)} but ${tags[b.id]} is ${sizeLabel(sb)}. Duct set to ${sizeLabel(size)} — add a reducer or check the fitting sizes.` });
     }
     const next = {
@@ -4886,7 +5039,9 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       to: { itemId, portId },
       ...(ductMaterial === 'sheet' && res.type !== 'flex' ? { material: 'sheet', shape: 'rect', w: Number(sheetDims.w) || 300, h: Number(sheetDims.h) || 150 } : {}),
     };
+    if (!next.material) next.flow = true;
     setConnections((current) => [...current, next]);
+    if (auto(a) || auto(b)) setItems((current) => current.map((i) => (i.fit?.auto && (i.id === a.id || i.id === b.id) ? matchDuctSizes(i, [next]) : i)));
     setPendingPort(null);
     setSelectedConnId(next.id);
     markDirty();
@@ -4903,7 +5058,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const revision = revisionRef.current;
     const snapshot = draftSnapshotRef.current;
     setStatus('Saving…');
-    const payload = JSON.stringify({ items, connections, joins, scale, sheet, planAngle, showLabels, showFab, textStyle, layout, pickEdit, sketch, climate });
+    const payload = JSON.stringify({ items, connections, joins, scale, sheet, planAngle, showLabels, showFab, textStyle, layout, pickEdit, sketch, climate, diversity });
     lastSavedRef.current = payload;
     let ok = false;
     try { ok = await onSave(payload, planFile, photos, bomFor(equipment)); } catch { ok = false; }
@@ -4974,7 +5129,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
 
   const zoneIds = new Set(items.filter(isZoneMotor).map((item) => item.id));
   const connectionTags = runs.map((run) => {
-    const { conn, pts, metres, mismatch } = run;
+    const { conn, flat: pts, metres, mismatch } = run;
     if (!inView(conn) || isService(conn)) return null;
     const size = conn.size || getDuct(conn.type).defaultSize;
     const sm = isSheet(conn);
@@ -5142,6 +5297,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   }
 
   function renderSymbol(item, box) {
+    if (isShaped(item)) return <FittingPlan item={item} />;
     if (clean && CLEAN_TYPES.has(item.type)) {
       const n = ['saplenum', 'raplenum', 'ductplate'].includes(item.type) ? spigotCount(item.spec?.size, 2) : 2;
       return <CleanSymbol type={item.type} spigots={n} zoneColor={zoneColor(item.spec?.zone)} />;
@@ -5447,6 +5603,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                     </Button>
                   </div>
                 </div>
+                {autoPreview.oldItems.size > 0 && <p className="mt-1.5 text-xs font-medium">{`Replaces the last auto layout. Outlets you moved stay put${autoPreview.handDucts ? `; ${autoPreview.handDucts} duct(s) you drew to replaced fittings will go` : ''}.`}</p>}
                 <div className="mt-1.5 text-xs text-muted-foreground">
                   {`${sm.newFcu ? 'New ' : ''}unit ${sm.unitKw.toFixed(1)} kW for ${sm.loadKw.toFixed(1)} kW load · ${sm.unitLps} L/s · ${sm.zones} zone${sm.zones === 1 ? '' : 's'} · ${sm.outlets} outlets · ${sm.btos} BTOs · ≈${sm.flexM} m flex · R/A ${sm.grille}`}
                 </div>
@@ -5534,7 +5691,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                         if (!a || !b) return null;
                         const pa = portInfo(a, c.from.portId, ppm);
                         const pb = portInfo(b, c.to.portId, ppm);
-                        const pts = routePoints(pa, pb);
+                        const pts = isFlow(c) ? flowRoute(c, a, b, ppm).pts : routePoints(pa, pb);
                         return (
                           <polyline
                             key={c.id}
@@ -6019,7 +6176,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   const trueW = ((isRect(conn) ? Number(conn.w) || 300 : size) / 1000) * ppm;
                   const toScale = !!scale;
                   const w = toScale ? Math.max(2, trueW) : clamp(trueW, 5, 60);
-                  const d = roundedPath(pts, ductCornerRadius({ width: w, inv, isSheet: sm, scaled: toScale, isFlex: !sm, hasBends: !!conn.bends?.length }));
+                  const d = runs[runIndex].flow ? linePath(pts) : roundedPath(pts, ductCornerRadius({ width: w, inv, isSheet: sm, scaled: toScale, isFlex: !sm, hasBends: !!conn.bends?.length }));
                   const squareEnds = toScale && sm;
                   const isSelected = selectedConnId === conn.id;
                   const { position: seg, text: stamp, fs } = connectionTags[runIndex];
@@ -6027,7 +6184,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   const thin = clean && !sm && !isRect(conn) && st === 'new';
                   if (thin) {
                     const tw = toScale ? Math.max(2.5, trueW * 0.32) : clamp(trueW * 0.32, 2.5, 8);
-                    const dThin = roundedPath(pts, Math.max(ductCornerRadius({ width: w, inv, isSheet: false, scaled: toScale, isFlex: true, hasBends: !!conn.bends?.length }), tw * 6));
+                    const dThin = runs[runIndex].flow ? linePath(pts) : roundedPath(pts, Math.max(ductCornerRadius({ width: w, inv, isSheet: false, scaled: toScale, isFlex: true, hasBends: !!conn.bends?.length }), tw * 6));
                     return (
                       <g key={conn.id}>
                         <path d={dThin} fill="none" stroke="transparent" strokeWidth={Math.max(20, tw + 14)} style={{ pointerEvents: scaleDraft ? 'none' : 'stroke', cursor: 'pointer' }}
@@ -6155,14 +6312,14 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                 const tool = getTool(item.type);
                 const isSel = selectedId === item.id;
                 const box = itemBox(item, ppm);
-                if (item.type === 'zonearea' || !inView(item)) return null;
+                if (item.type === 'zonearea' || !inView(item) || autoPreview?.oldItems.has(item.id)) return null;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     title={`${tags[item.id]} · ${item.type === 'custom' ? customLine(item) : tool.label}`}
                     aria-label={`${tags[item.id]} ${item.type === 'custom' ? customLine(item) : tool.label}`}
-                    className={`absolute touch-none transition-shadow ${clean && (CLEAN_TYPES.has(item.type) || item.type === 'indoor' || SECTION_TYPES.has(item.type)) || ['bto', 'dbto', 'indoor'].includes(item.type) ? 'bg-transparent' : scale ? 'bg-white' : 'rounded-sm bg-white/85 shadow-[0_0_0_2px_rgba(255,255,255,0.9),0_1px_4px_rgba(0,0,0,0.35)]'} ${item.remove ? 'opacity-55 grayscale outline-2 outline-dashed outline-red-600' : item.existing ? 'opacity-65 grayscale outline-2 outline-dashed outline-slate-500' : ''} ${isSel ? 'ring-2 ring-primary ring-offset-1 ring-offset-transparent' : 'hover:ring-1 hover:ring-primary/40'}`}
+                    data-part={item.type} className={`absolute touch-none transition-shadow ${isShaped(item) || clean && (CLEAN_TYPES.has(item.type) || item.type === 'indoor' || SECTION_TYPES.has(item.type)) || ['bto', 'dbto', 'indoor'].includes(item.type) ? 'bg-transparent' : scale ? 'bg-white' : 'rounded-sm bg-white/85 shadow-[0_0_0_2px_rgba(255,255,255,0.9),0_1px_4px_rgba(0,0,0,0.35)]'} ${item.remove ? 'opacity-55 grayscale outline-2 outline-dashed outline-red-600' : item.existing ? 'opacity-65 grayscale outline-2 outline-dashed outline-slate-500' : ''} ${isSel ? 'ring-2 ring-primary ring-offset-1 ring-offset-transparent' : 'hover:ring-1 hover:ring-primary/40'}`}
                     style={(item.rot || 0) % 90 ? { left: item.cx - box.uw / 2, top: item.cy - box.uh / 2, width: box.uw, height: box.uh, transform: `rotate(${item.rot}deg)` } : { left: item.cx - box.w / 2, top: item.cy - box.h / 2, width: box.w, height: box.h }}
                     onPointerDown={(event) => startItemDrag(event, item)}
                     aria-pressed={isSel}
@@ -6175,7 +6332,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                         top: (item.rot || 0) % 90 ? 0 : (box.h - box.uh) / 2,
                         width: box.uw,
                         height: box.uh,
-                        transform: (item.rot || 0) % 90 ? undefined : `rotate(${item.rot || 0}deg)`,
+                        transform: `${(item.rot || 0) % 90 ? '' : `rotate(${item.rot || 0}deg)`}${item.flipX || item.flipY ? ` scale(${item.flipX ? -1 : 1}, ${item.flipY ? -1 : 1})` : ''}` || undefined,
                       }}
                     >
                       {renderSymbol(item, box)}
@@ -6257,7 +6414,24 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
               }))}
 
               {/* section handles on the selected duct run: slide a straight sideways to re-route it */}
-              {selectedRun && !scaleDraft && (() => {
+              {selectedRun?.flow && !scaleDraft && [
+                ...(selectedRun.conn.locks || []).map((l, i) => ({ ...l, i, lock: true })),
+                ...midHandles(selectedRun.pts, selectedRun.conn.locks || []).filter((h) => h.len > 40 * inv),
+              ].map((h) => (
+                <button
+                  key={`${h.lock ? 'lock' : 'mid'}${h.i}`}
+                  type="button"
+                  aria-label={h.lock ? 'Locked duct point' : 'Bend the duct here'}
+                  title={h.lock ? 'Locked point: drag to move, double-click to release' : 'Drag to pull the duct through a point and lock it there'}
+                  className="absolute size-9 flex items-center justify-center touch-none cursor-move"
+                  style={{ left: h.x, top: h.y, transform: `translate(-50%, -50%) scale(${Math.min(inv, 3)})` }}
+                  onPointerDown={(event) => startLockDrag(event, selectedRun, h)}
+                  onDoubleClick={(event) => { event.stopPropagation(); if (h.lock) { const left = selectedRun.conn.locks.filter((_, k) => k !== h.i); updateSelectedConnection({ locks: left.length ? left : undefined }); } }}
+                >
+                  <span className={`rounded-full border-2 border-primary shadow ${h.lock ? 'size-4 bg-primary' : 'size-3.5 bg-white'}`} />
+                </button>
+              ))}
+              {selectedRun && !selectedRun.flow && !scaleDraft && (() => {
                 const pts = selectedRun.pts;
                 const s = Math.min(inv, 3);
                 const handles = [];
@@ -6772,6 +6946,44 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   <p className="text-[11px] text-muted-foreground">A typed model no. replaces the Fan pick on the plan label and in the bill of materials.</p>
                 </div>
               )}
+              {FLIP_TYPES.has(selected.type) && !selected.onRun && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <Button variant="outline" size="sm" onClick={() => flipSelected('h')}><ApperIcon name="MoveHorizontal" size={14} />Flip left / right</Button>
+                  <Button variant="outline" size="sm" onClick={() => flipSelected('v')}><ApperIcon name="MoveVertical" size={14} />Flip up / down</Button>
+                </div>
+              )}
+              {SHAPED_TYPES.has(selected.type) && !isShaped(selected) && (selected.type !== 'saplenum' || spigotCount(selected.spec?.size, 2) <= 3) && (
+                <Button variant="outline" size="sm" onClick={() => updateItem(selected.id, { fitGeom: FIT_GEOM, branchGeometry: 1, dims: undefined })}><ApperIcon name="Wand2" size={14} />Use the accurate shape</Button>
+              )}
+              {isShaped(selected) && (() => {
+                const std = fitSizes({ ...selected, fit: undefined });
+                const plenum = selected.type === 'saplenum';
+                const n = Object.keys(std).length;
+                const name = { w: 'Inlet', e: 'Straight outlet', s: selected.type === 'dbto' ? 'Branch 1' : 'Branch', n: 'Branch 2', sa1: n === 1 ? 'Outlet' : 'Left outlet', sa2: n === 3 ? 'Straight outlet' : 'Right outlet', sa3: 'Right outlet' };
+                const ang = fitAngles(selected);
+                const field = (label, key, hint) => (
+                  <label key={key} className="flex flex-col gap-1 text-xs">
+                    <span className="text-muted-foreground">{label}</span>
+                    <Input className="h-9" type="number" min="1" inputMode="decimal" placeholder={String(hint)} value={selected.fit?.[key] ?? ''} onChange={(event) => setFit({ [key]: event.target.value === '' ? undefined : Number(event.target.value) })} />
+                  </label>
+                );
+                return (
+                  <div className="grid gap-2 rounded-md border border-border p-2" data-custom-fitting>
+                    <div className="text-xs font-medium">Custom sizes (mm)</div>
+                    <div className="grid grid-cols-2 gap-2">{Object.keys(std).map((k) => field(name[k], k, std[k]))}</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {plenum ? (n > 1 && field('Outlet angle (°)', 'angP', 45)) : field('Branch angle (°)', 'angS', ang.s)}
+                      {selected.type === 'dbto' && field('Branch 2 angle (°)', 'angN', ang.n)}
+                      {plenum ? field('Width on unit', 'flange', 700) : field('Body length', 'len', 'auto')}
+                    </div>
+                    <label className="flex items-center gap-2 text-xs">
+                      <input type="checkbox" checked={!!selected.fit?.auto} onChange={(event) => { const on = event.target.checked; setItems((cur) => cur.map((i) => { if (i.id !== selected.id) return i; const next = { ...i, fit: { ...(i.fit || {}), auto: on || undefined } }; return on ? matchDuctSizes(next, connections) : next; })); markDirty(); }} />
+                      Take collar sizes from the ducts on it
+                    </label>
+                    <p className="text-[11px] text-muted-foreground">Blank uses the catalogue size. Body shape is for layout and clearance, not fabrication.</p>
+                  </div>
+                );
+              })()}
               {(selected.type === 'bto' || selected.type === 'dbto') && (
                 <p className="text-[11px] text-muted-foreground">{`Sizes read inlet / straight-through / branch${selected.type === 'dbto' ? 'es' : ''}. Open ends show their size — the green IN arrow is the inlet (large end). The first ${selected.type === 'dbto' ? DBTO_SHEET.length : BTO_SHEET.length} sizes are from your costing sheet.`}</p>
               )}
@@ -7011,10 +7223,13 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                         <Input className="h-9" type="number" min="0" step="0.5" inputMode="decimal" value={selectedConn.trunkM ?? ''} placeholder={selectedRun?.metres != null ? fmtM(selectedRun.metres) : ''} onChange={(event) => updateSelectedConnection({ trunkM: event.target.value === '' ? undefined : Number(event.target.value) })} />
                       </label>
                     )}
-                    {numField('Max pipe length (m)', 'maxLen', pc.max)}
+                    {numField('Height difference, indoor to outdoor (m)', 'riseM', 'not entered')}
+                    {numField('Max pipe length (m) — unit manual', 'maxLen', `guide ${pc.max}`)}
+                    {numField('Max height difference (m) — unit manual', 'maxRise', 'not entered')}
                     {m != null && showLoads && (
                       <div className={`rounded-md border px-2 py-1.5 text-xs font-semibold ${pc.over ? 'border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200' : 'border-border bg-muted/50'}`}>
-                        {pc.over ? `${fmtM(m)} m — over the ${pc.max} m limit` : `${fmtM(m)} m of ${pc.max} m allowed`}
+                        {pc.overRise ? `${fmtM(pc.rise)} m height — over the ${pc.maxRise} m limit` : pc.overLen ? `${fmtM(pc.total)} m — over the ${pc.max} m ${pc.maxLenKnown ? 'limit' : 'guide'}` : `${fmtM(pc.total)} m of ${pc.max} m ${pc.maxLenKnown ? 'allowed' : '(guide only)'}`}
+                        <div className="font-normal">{`${fmtM(pc.plan)} m on plan + ${pc.rise == null ? 'height not entered' : `${fmtM(pc.rise)} m height`}`}</div>
                       </div>
                     )}
                     <label className="flex items-center gap-2 text-xs">
@@ -7138,7 +7353,16 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   </div>
                 )
               )}
-              <p className="text-[11px] text-muted-foreground">Drag a round handle to slide that straight section sideways. The run stays square to the fittings.</p>
+              <p className="text-[11px] text-muted-foreground">{isFlow(selectedConn) ? 'Drag a white dot to pull the duct through a point and lock it there. Double-click a blue dot to release it.' : 'Drag a round handle to slide that straight section sideways. The run stays square to the fittings.'}</p>
+              {isFlow(selectedConn) && selectedConn.locks?.length > 0 && (
+                <Button variant="outline" size="sm" onClick={() => updateSelectedConnection({ locks: undefined })}><ApperIcon name="Route" size={14} />Release locked points</Button>
+              )}
+              {!isFlow(selectedConn) && !isSheet(selectedConn) && (
+                <Button variant="outline" size="sm" onClick={() => smoothRuns([selectedConn.id])}><ApperIcon name="Route" size={14} />Smooth this duct</Button>
+              )}
+              {connections.some((c) => !c.flow && !isSheet(c) && !isService(c)) && (
+                <Button variant="outline" size="sm" onClick={() => smoothRuns()}><ApperIcon name="Route" size={14} />Smooth all flexible ducts</Button>
+              )}
               <StatusPicker noun="Duct" value={statusOf(selectedConn)} onChange={(patch) => updateSelectedConnection(patch)} />
               <p className="hidden"></p>
               {selectedConn.bends?.length > 0 && (
@@ -7595,6 +7819,25 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
           {rightTab === 'checks' && (
             <div className="space-y-3">
               {checks.length === 0 && <p className="text-xs text-muted-foreground">Add a unit, outlets and a return grille to run the design checks.</p>}
+              {zoneAir.some((z) => z.need) && (
+                <div data-zone-air>
+                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Air by zone</div>
+                  <div className="space-y-1">
+                    {zoneAir.map((z) => (
+                      <div key={z.zone} data-status={z.status} className="rounded-md border border-border px-2 py-1.5 text-xs">
+                        <div className="flex items-center gap-1.5">
+                          <ApperIcon name={z.status === 'good' ? 'CircleCheck' : 'TriangleAlert'} size={13} className={z.status === 'good' ? 'text-green-700' : z.status === 'close' ? 'text-amber-600' : 'text-red-700'} />
+                          <span className="font-semibold">{z.zone}</span>
+                          <span className="ml-auto tabular-nums">{`${z.lps} of ${z.need} L/s`}</span>
+                        </div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded bg-muted"><div className={`h-full ${z.status === 'good' ? 'bg-green-600' : z.status === 'close' ? 'bg-amber-500' : 'bg-red-600'}`} style={{ width: `${Math.min(100, Math.round((z.ratio || 0) * 100))}%` }} /></div>
+                        <div className="mt-0.5 text-[10px] text-muted-foreground">{z.status === 'good' ? 'Enough air' : z.status === 'close' ? 'Slightly under' : z.unserved.length ? `Short of air · no outlet in ${z.unserved.join(', ')}` : 'Short of air'}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-1 text-[10px] text-muted-foreground">{`Outlets rated at ${NECK_VELOCITY} m/s neck velocity unless you typed their L/s. A layout guide, not a pressure calculation.`}</p>
+                </div>
+              )}
               {['Airflow', 'Duct sizing', 'Duct network', 'Return air', 'Refrigerant', 'Heat load', 'Electrical'].map((grp) => {
                 const rows = checks.filter((c) => c.group === grp);
                 if (!rows.length) return null;
@@ -7810,6 +8053,8 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         open={autoOpen}
         onOpenChange={setAutoOpen}
         rooms={rooms}
+        diversity={diversity}
+        onDiversity={(v) => { setDiversity(cleanDiversity(v)); markDirty(); }}
         climate={climate}
         onClimate={(k) => { setClimate(k); markDirty(); }}
         onRoomPatch={patchRoom}

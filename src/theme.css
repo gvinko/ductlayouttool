@@ -1,6 +1,6 @@
 
 :root {
-  /* Cooledge-style trade palette: deep navy, signal blue, cyan highlight. */
+  /* DuctPlanner palette: the original indigo, with neutral greys. Do not match another product's colours. */
   --font-sans:    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-heading: var(--font-sans);
 
@@ -13,36 +13,36 @@
   --transition-normal: 200ms;
   --transition-slow:   300ms;
 
-  --brand-navy:     #091B2B;
-  --brand-navy-2:   #0F2A42;
-  --brand-blue:     #0181FC;
-  --brand-cyan:     #00CCFF;
-  --brand-cyan-ink: #091B2B;
+  --brand-navy:     #171B2E;
+  --brand-navy-2:   #252C52;
+  --brand-blue:     #3346C2;
+  --brand-cyan:     #8C9BF2;
+  --brand-cyan-ink: #171B2E;
 
-  --shadow-xs: 0 1px 2px 0 rgb(9 27 43 / 0.05);
-  --shadow-sm: 0 1px 3px 0 rgb(9 27 43 / 0.08), 0 1px 2px -1px rgb(9 27 43 / 0.06);
-  --shadow-md: 0 4px 10px -2px rgb(9 27 43 / 0.10), 0 2px 4px -2px rgb(9 27 43 / 0.06);
-  --shadow-lg: 0 16px 32px -8px rgb(9 27 43 / 0.18), 0 4px 8px -4px rgb(9 27 43 / 0.08);
+  --shadow-xs: 0 1px 2px 0 rgb(23 27 46 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(23 27 46 / 0.08), 0 1px 2px -1px rgb(23 27 46 / 0.06);
+  --shadow-md: 0 4px 10px -2px rgb(23 27 46 / 0.10), 0 2px 4px -2px rgb(23 27 46 / 0.06);
+  --shadow-lg: 0 16px 32px -8px rgb(23 27 46 / 0.18), 0 4px 8px -4px rgb(23 27 46 / 0.08);
 
-  --background:             #F5F7FA;
-  --foreground:             #091B2B;
+  --background:             #F7F7FB;
+  --foreground:             #171B2E;
   --card:                   #FFFFFF;
-  --card-foreground:        #091B2B;
+  --card-foreground:        #171B2E;
   --popover:                #FFFFFF;
-  --popover-foreground:     #091B2B;
-  --primary:                #0181FC;
+  --popover-foreground:     #171B2E;
+  --primary:                #3346C2;
   --primary-foreground:     #FFFFFF;
-  --secondary:              #E6F1FD;
-  --secondary-foreground:   #0B3A66;
-  --muted:                  #EDF1F5;
+  --secondary:              #E9ECFA;
+  --secondary-foreground:   #262F6B;
+  --muted:                  #EFF0F6;
   --muted-foreground:       #56677A;
-  --accent:                 #DFF7FF;
-  --accent-foreground:      #064B66;
+  --accent:                 #ECEEFB;
+  --accent-foreground:      #2B3680;
   --destructive:            #D92D20;
   --destructive-foreground: #FFFFFF;
   --border:                 #E2E8EF;
   --input:                  #CBD5DF;
-  --ring:                   #0181FC;
+  --ring:                   #3346C2;
 
   --success:            #12805C;
   --success-foreground: #FFFFFF;
@@ -54,20 +54,20 @@
   --warning-muted:      #FFF6E5;
   --warning-border:     #F5C57A;
 
-  --chart-1: #0181FC;
-  --chart-2: #00CCFF;
-  --chart-3: #0F2A42;
-  --chart-4: #5BA8F5;
+  --chart-1: #3346C2;
+  --chart-2: #8C9BF2;
+  --chart-3: #252C52;
+  --chart-4: #7F8CE0;
   --chart-5: #9ADFF2;
 
-  --sidebar:                    #091B2B;
+  --sidebar:                    #171B2E;
   --sidebar-foreground:         #E6EEF5;
-  --sidebar-primary:            #00CCFF;
-  --sidebar-primary-foreground: #091B2B;
-  --sidebar-accent:             #0F2A42;
+  --sidebar-primary:            #8C9BF2;
+  --sidebar-primary-foreground: #171B2E;
+  --sidebar-accent:             #252C52;
   --sidebar-accent-foreground:  #FFFFFF;
   --sidebar-border:             rgb(255 255 255 / 0.08);
-  --sidebar-ring:               #00CCFF;
+  --sidebar-ring:               #8C9BF2;
 
   --priority-high:   #D92D20;
   --priority-medium: #B54708;
@@ -98,7 +98,7 @@
   --destructive-foreground: #FFFFFF;
   --border:                 rgb(255 255 255 / 0.10);
   --input:                  rgb(255 255 255 / 0.14);
-  --ring:                   #00CCFF;
+  --ring:                   #8C9BF2;
 
   --success:            #3CCB8F;
   --success-foreground: #061320;
@@ -111,19 +111,19 @@
   --warning-border:     #7A4E0F;
 
   --chart-1: #2E97FF;
-  --chart-2: #00CCFF;
+  --chart-2: #8C9BF2;
   --chart-3: #8EA3B7;
-  --chart-4: #5BA8F5;
+  --chart-4: #7F8CE0;
   --chart-5: #9ADFF2;
 
   --sidebar:                    #040E18;
   --sidebar-foreground:         #E6EEF5;
-  --sidebar-primary:            #00CCFF;
+  --sidebar-primary:            #8C9BF2;
   --sidebar-primary-foreground: #061320;
   --sidebar-accent:             #0C1F31;
   --sidebar-accent-foreground:  #FFFFFF;
   --sidebar-border:             rgb(255 255 255 / 0.08);
-  --sidebar-ring:               #00CCFF;
+  --sidebar-ring:               #8C9BF2;
 
   --priority-high:   #F97066;
   --priority-medium: #FDB022;
