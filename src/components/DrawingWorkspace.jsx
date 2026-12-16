@@ -4,8 +4,11 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import ApperIcon from '@/components/ApperIcon';
 import HvacSymbol from '@/components/HvacSymbol';
 import EditorFittingIcon from '@/components/EditorFittingIcon';
+import BranchFittingPlan from '@/components/BranchFittingPlan';
+import { branchEnvelope, branchCutInSize } from '@/lib/branchFitting';
+import { indoorReference } from '@/data/indoorReferences';
 import { ECHO_LOGO } from '@/assets/echoLogo';
-import { IndoorUnitPlan, OutdoorUnitPlan, FanSectionPlan, CoilSectionPlan } from '@/components/UnitSymbol';
+import { IndoorUnitPlan, OutdoorUnitPlan, FanSectionPlan, CoilSectionPlan, SupplyPlenumPlan } from '@/components/UnitSymbol';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -142,7 +145,7 @@ const OUTDOOR_BODIES = [
 // Approximate indoor footprints by series; the user can type the exact spec size.
 function indoorPreset(model) {
   const m = model || '';
-  const spec = unitDims(m)?.indoor;
+  const spec = indoorReference(m) || unitDims(m)?.indoor;
   if (spec) return { w: spec.w, d: spec.d, h: spec.h, series: 'Spec-sheet size', exact: true };
   if (/bulkhead|SEZ-|FDYBA|K[SL]LAP/i.test(m)) return { w: 900, d: 450, series: 'Bulkhead' };
   if (/slim|FBA|KMTAP|PEAD|low profile/i.test(m)) return { w: 1100, d: 700, series: 'Slimline' };
@@ -779,6 +782,7 @@ function outdoorBody(item) {
 // Plan footprint in mm, unrotated [W, D]
 function footprintMm(item) {
   if (item.dims?.w && item.dims?.d) return [item.dims.w, item.dims.d];
+  if ((item.type === 'bto' || item.type === 'dbto') && item.branchGeometry === 1) { const b = branchEnvelope(item.type, item.spec?.size); return [b.w, b.d]; }
   if (EAR[item.type]) return EAR[item.type].foot;
   if (item.type === 'indoor') { const p = indoorPreset(item.spec?.model); return [p.w, p.d]; }
   if (item.type === 'splitindoor') {
@@ -2759,6 +2763,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const cx = at ? at.x : el ? (el.clientWidth / 2 - v.x) / v.z : WORLD_W / 2;
     const cy = at ? at.y : el ? (el.clientHeight / 2 - v.y) / v.z : WORLD_H / 2;
     const draft = { id: crypto.randomUUID(), type, cx, cy, rot: partPlacementAngle(type, planAngle), spec: defaultSpec(getTool(type)) };
+    if (type === 'bto' || type === 'dbto') draft.branchGeometry = 1;
     if (type === 'custom' && preset) Object.assign(draft, { customName: preset.name, customTag: preset.tag || tagFromName(preset.name), customSize: preset.size || '', qty: Number(preset.qty) > 0 ? Number(preset.qty) : 1 });
     if (type === 'zonearea') {
       // Automatically take the next zone that isn't coloured yet.
@@ -2785,7 +2790,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     setSelectedConnId(null);
     setPendingPort(null);
     markDirty();
-    if ((type === 'zone' || type === 'earclip') && at) cutIn(next);
+    if (['zone', 'earclip', 'bto', 'dbto'].includes(type) && at) cutIn(next);
   }
 
   function removeMyPart(m) {
@@ -2803,15 +2808,16 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     addItem('custom', d.at || null, { ...preset, qty: d.qty });
   }
 
-  // Auto cut-in: a free zone motor dropped on a supply run splits the run through
-  // itself — turned in line, sized to the duct, both halves reconnected.
+  // A free fitting dropped on flexible duct is aligned and sized from the
+  // catalogue, then both original run halves are reconnected through it.
   function cutIn(zone) {
-    if (zone.type !== 'zone' && zone.type !== 'earclip') return false;
+    if (!['zone', 'earclip', 'bto', 'dbto'].includes(zone.type)) return false;
+    const branch = zone.type === 'bto' || zone.type === 'dbto';
     if (connections.some((c) => c.from.itemId === zone.id || c.to.itemId === zone.id)) return false;
     if (joins.some((j) => j.a.itemId === zone.id || j.b.itemId === zone.id)) return false;
     let best = null;
     runs.forEach((r) => {
-      if (!r || isService(r.conn) || r.conn.type === 'return') return;
+      if (!r || isService(r.conn) || isSheet(r.conn) || (!branch && r.conn.type === 'return')) return;
       const w = clamp(((r.conn.size || getDuct(r.conn.type).defaultSize) / 1000) * ppm, 5, 40);
       for (let i = 1; i < r.pts.length; i += 1) {
         const p0 = r.pts[i - 1];
@@ -2829,10 +2835,17 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     });
     if (!best) return false;
     const { r, i } = best;
-    const box = itemBox(zone, ppm);
+    const size = r.conn.size || getDuct(r.conn.type).defaultSize;
+    const clip = zone.type === 'earclip';
+    const zSize = branch
+      ? branchCutInSize(zone.type, zone.spec?.size, size, zone.type === 'bto' ? BTO_SIZES : DBTO_SIZES)
+      : clip ? earOptions('earclip', 'inlet').find((s) => s.includes(`(${size}mm)`)) : ZONE_SIZES.find((s) => s.includes(`(${size}mm)`));
+    if (!zSize) { toast.message(`No matching ${sizeLabel(size)} fitting for both ends of this run.`); return false; }
+    const fitted = { ...zone, spec: { ...zone.spec, ...(clip ? { inlet: zSize, outlet: zSize } : { size: zSize }) }, ...(branch ? { dims: undefined, branchGeometry: 1 } : {}) };
+    const box = itemBox(fitted, ppm);
     const half = Math.max(box.w, box.h) / 2 + 4;
     if (best.len < half * 2) {
-      toast.message('That straight is too short for a zone motor — drop it on a longer section.');
+      toast.message('That straight is too short for this fitting — drop it on a longer section.');
       return false;
     }
     const p0 = r.pts[i - 1];
@@ -2840,17 +2853,14 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const ux = (p1.x - p0.x) / best.len;
     const uy = (p1.y - p0.y) / best.len;
     const along = clamp((best.qx - p0.x) * ux + (best.qy - p0.y) * uy, half, best.len - half);
-    const size = r.conn.size || getDuct(r.conn.type).defaultSize;
-    const clip = zone.type === 'earclip';
-    const zSize = clip ? earOptions('earclip', 'inlet').find((s) => s.includes(`(${size}mm)`)) : ZONE_SIZES.find((s) => s.includes(`(${size}mm)`));
-    const placed = { ...zone, cx: p0.x + ux * along, cy: p0.y + uy * along, rot: normDeg(Math.atan2(uy, ux) * 180 / Math.PI), spec: { ...zone.spec, ...(zSize ? (clip ? { inlet: zSize, outlet: zSize } : { size: zSize }) : {}) } };
-    const pw = portInfo(placed, 'w', ppm);
-    const pe = portInfo(placed, 'e', ppm);
-    const up = Math.hypot(pw.x - p0.x, pw.y - p0.y) <= Math.hypot(pe.x - p0.x, pe.y - p0.y) ? 'w' : 'e';
-    const down = up === 'w' ? 'e' : 'w';
+    const fromAtStart = Math.hypot(r.a.x - p0.x, r.a.y - p0.y) <= Math.hypot(r.a.x - p1.x, r.a.y - p1.y);
+    const turn = normDeg(Math.atan2(uy, ux) * 180 / Math.PI + (fromAtStart ? 0 : 180));
+    const placed = { ...fitted, cx: p0.x + ux * along, cy: p0.y + uy * along, rot: turn, ...(branch ? { branchInletPort: 'w' } : {}) };
+    const up = 'w';
+    const down = 'e';
     const keep = r.conn.bends?.length > 0;
-    const bendsA = keep ? r.pts.slice(1, i).map((q) => ({ x: q.x, y: q.y })) : [];
-    const bendsB = keep ? r.pts.slice(i, -1).map((q) => ({ x: q.x, y: q.y })) : [];
+    const bendsA = keep ? (fromAtStart ? r.pts.slice(1, i) : r.pts.slice(i + 1, -1).reverse()).map((q) => ({ x: q.x, y: q.y })) : [];
+    const bendsB = keep ? (fromAtStart ? r.pts.slice(i + 1, -1) : r.pts.slice(1, i - 1).reverse()).map((q) => ({ x: q.x, y: q.y })) : [];
     const first = { ...r.conn, id: crypto.randomUUID(), to: { itemId: zone.id, portId: up }, bends: bendsA.length ? bendsA : undefined };
     const second = { ...r.conn, id: crypto.randomUUID(), from: { itemId: zone.id, portId: down }, bends: bendsB.length ? bendsB : undefined };
     setItems((current) => current.map((it) => (it.id === zone.id ? placed : it)));
@@ -2858,7 +2868,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     setSelectedConnId(null);
     setSelectedId(zone.id);
     markDirty();
-    toast.success(`${tags[zone.id] || 'Zone motor'} cut into the run`, { description: zSize ? `Sized ${zSize} to suit the duct.` : `No ${sizeLabel(size)} zone motor in the list — check the size.` });
+    toast.success(`${tags[zone.id] || (branch ? 'Branch fitting' : 'Zone motor')} cut into the run`, { description: `Sized ${zSize} to suit the duct.` });
     return true;
   }
 
@@ -3148,7 +3158,8 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         if (f.dependsOn === key && !specOptions(tool, f, next).includes(getSpec(next, f))) spec[f.key] = 'None';
       });
       // Picking a unit model / body resets the footprint to that series' size.
-      if (item.type === 'indoor' && key === 'model') { const p = indoorPreset(value); next.dims = { w: p.w, d: p.d }; }
+      if (item.type === 'indoor' && key === 'model') { const p = indoorPreset(value); next.dims = { w: p.w, d: p.d }; next.heightMm = p.h; }
+      if ((item.type === 'bto' || item.type === 'dbto') && key === 'size') { next.dims = undefined; next.branchGeometry = 1; }
       if (SECTION_TYPES.has(item.type) && key === 'model') next.dims = undefined;
       if (item.type === 'outdoor' && key === 'body') next.dimsFromBody = true;
       if (item.type === 'outdoor' && key === 'body') { const b = OUTDOOR_BODIES.find((o) => o.label === value) || OUTDOOR_BODIES[1]; next.dims = { w: b.w, d: b.d }; }
@@ -3897,7 +3908,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
           portDefs(o).forEach((od) => {
             if (od.service || joinedPorts.has(portKey(o.id, od.id))) return;
             const op = portInfo(o, od.id, ppm);
-            if (m.type === 'bto' || o.type === 'bto') {
+            if (['bto', 'dbto'].includes(m.type) || ['bto', 'dbto'].includes(o.type)) {
               if (mp.ux * op.ux + mp.uy * op.uy > -0.999) return;
             } else if (op.dir !== OPP[mp.dir]) return;
             const dist = Math.hypot(mp.x - op.x, mp.y - op.y);
@@ -3943,7 +3954,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         setItems((current) => current.map((item) => (item.id === me.id ? { ...item, onRun: undefined, ...(item.ductSize ? { ductSize: undefined, dims: undefined } : {}) } : item)));
       }
     }
-    if ((me.type === 'zone' || me.type === 'earclip') && cutIn(me)) return;
+    if (['zone', 'earclip', 'bto', 'dbto'].includes(me.type) && cutIn(me)) return;
     const b = itemBox(me, ppm);
     const boxes = boxesExcept(items, [me.id]);
     const heavyOverlap = boxes.some((o) => {
@@ -4058,7 +4069,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
 
   // ---- Auto duct layout ----
   const autoCtx = {
-    newItem: (type, spec, at, extra = {}) => ({ id: crypto.randomUUID(), type, cx: at.x, cy: at.y, rot: 0, spec: { ...defaultSpec(getTool(type)), ...spec }, ...extra }),
+    newItem: (type, spec, at, extra = {}) => ({ id: crypto.randomUUID(), type, cx: at.x, cy: at.y, rot: 0, spec: { ...defaultSpec(getTool(type)), ...spec }, ...(['bto', 'dbto'].includes(type) ? { branchGeometry: 1 } : {}), ...extra }),
     portInfo: (item, portId) => portInfo(item, portId, ppm),
     itemBox: (item) => itemBox(item, ppm),
     btoSizes: BTO_SIZES,
@@ -5146,8 +5157,13 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     if (item.type === 'indoor') {
       const [w, d] = footprintMm(item);
       // Clean style: one look for every brand, at the unit's real size from unitDims.
-      return clean ? <CleanIndoor w={w} d={d} kw={kwShort(item.spec?.model)} /> : <IndoorUnitPlan w={w} d={d} />;
+      return clean ? <CleanIndoor w={w} d={d} kw={kwShort(item.spec?.model)} /> : <IndoorUnitPlan w={w} d={d} reference={indoorReference(item.spec?.model)} />;
     }
+    if (item.type === 'saplenum') {
+      const [w, d] = footprintMm(item);
+      return <SupplyPlenumPlan w={w} d={d} spigots={spigotCount(item.spec?.size, 2)} sizeText={item.spec?.size} />;
+    }
+    if ((item.type === 'bto' || item.type === 'dbto') && item.branchGeometry === 1) return <BranchFittingPlan type={item.type} spec={item.spec} />;
     if (item.type === 'outdoor') {
       const [w, d] = footprintMm(item);
       return <OutdoorUnitPlan w={w} d={d} fans={outdoorBody(item).fans} />;
@@ -6003,7 +6019,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   const trueW = ((isRect(conn) ? Number(conn.w) || 300 : size) / 1000) * ppm;
                   const toScale = !!scale;
                   const w = toScale ? Math.max(2, trueW) : clamp(trueW, 5, 60);
-                  const d = roundedPath(pts, ductCornerRadius({ width: w, inv, isSheet: sm, scaled: toScale, isFlex: conn.type === 'flex', hasBends: !!conn.bends?.length }));
+                  const d = roundedPath(pts, ductCornerRadius({ width: w, inv, isSheet: sm, scaled: toScale, isFlex: !sm, hasBends: !!conn.bends?.length }));
                   const squareEnds = toScale && sm;
                   const isSelected = selectedConnId === conn.id;
                   const { position: seg, text: stamp, fs } = connectionTags[runIndex];
@@ -6050,11 +6066,14 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                       {st === 'new' && sm && (
                         <path d={d} fill="none" stroke="#64748b" strokeOpacity={0.6} strokeWidth={1} strokeDasharray={`${Math.max(6, w * 0.4)} ${Math.max(4, w * 0.25)}`} />
                       )}
-                      {st === 'new' && !sm && conn.type === 'flex' && (
-                        <path d={d} fill="none" stroke="#ffffff" strokeOpacity={0.55} strokeWidth={w * 0.5} strokeDasharray={`${w * 0.25} ${w * 0.45}`} />
+                      {st === 'new' && !sm && (
+                        <g style={{ pointerEvents: 'none' }}>
+                          <path d={d} fill="none" stroke="#475569" strokeOpacity={0.24} strokeWidth={Math.max(1, w - 2)} strokeDasharray={`${Math.max(0.5, w * 0.035)} ${Math.max(2, w * 0.22)}`} strokeLinecap="butt" />
+                          <path d={d} fill="none" stroke="#ffffff" strokeOpacity={0.28} strokeWidth={w * 0.25} strokeLinecap="butt" />
+                        </g>
                       )}
-                      <circle cx={a.x} cy={a.y} r={3.5} fill="#ffffff" stroke={casing} strokeWidth={1.5} />
-                      <circle cx={b.x} cy={b.y} r={3.5} fill="#ffffff" stroke={casing} strokeWidth={1.5} />
+                      {isSelected && <circle cx={a.x} cy={a.y} r={3.5} fill="#ffffff" stroke={casing} strokeWidth={1.5} />}
+                      {isSelected && <circle cx={b.x} cy={b.y} r={3.5} fill="#ffffff" stroke={casing} strokeWidth={1.5} />}
                       {seg && (!duplicateTags.has(runIndex) || isSelected) && (
                         <text
                           x={seg.x}
@@ -6090,7 +6109,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   const p = portInfo(it, d.id, ppm);
                   const { ux, uy } = p;
                   const mm = portSizeMm(it, d.id);
-                  const inlet = d.id === 'w';
+                  const inlet = d.id === (it.branchInletPort || 'w');
                   const k = Math.min(inv, 2.5);
                   const g = 5 * k;
                   const L = 15 * k;
@@ -6143,7 +6162,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                     type="button"
                     title={`${tags[item.id]} · ${item.type === 'custom' ? customLine(item) : tool.label}`}
                     aria-label={`${tags[item.id]} ${item.type === 'custom' ? customLine(item) : tool.label}`}
-                    className={`absolute touch-none transition-shadow ${clean && (CLEAN_TYPES.has(item.type) || item.type === 'indoor' || SECTION_TYPES.has(item.type)) ? 'bg-transparent' : scale ? 'bg-white' : 'rounded-sm bg-white/85 shadow-[0_0_0_2px_rgba(255,255,255,0.9),0_1px_4px_rgba(0,0,0,0.35)]'} ${item.remove ? 'opacity-55 grayscale outline-2 outline-dashed outline-red-600' : item.existing ? 'opacity-65 grayscale outline-2 outline-dashed outline-slate-500' : ''} ${isSel ? 'ring-2 ring-primary ring-offset-1 ring-offset-transparent' : 'hover:ring-1 hover:ring-primary/40'}`}
+                    className={`absolute touch-none transition-shadow ${clean && (CLEAN_TYPES.has(item.type) || item.type === 'indoor' || SECTION_TYPES.has(item.type)) || ['bto', 'dbto', 'indoor'].includes(item.type) ? 'bg-transparent' : scale ? 'bg-white' : 'rounded-sm bg-white/85 shadow-[0_0_0_2px_rgba(255,255,255,0.9),0_1px_4px_rgba(0,0,0,0.35)]'} ${item.remove ? 'opacity-55 grayscale outline-2 outline-dashed outline-red-600' : item.existing ? 'opacity-65 grayscale outline-2 outline-dashed outline-slate-500' : ''} ${isSel ? 'ring-2 ring-primary ring-offset-1 ring-offset-transparent' : 'hover:ring-1 hover:ring-primary/40'}`}
                     style={(item.rot || 0) % 90 ? { left: item.cx - box.uw / 2, top: item.cy - box.uh / 2, width: box.uw, height: box.uh, transform: `rotate(${item.rot}deg)` } : { left: item.cx - box.w / 2, top: item.cy - box.h / 2, width: box.w, height: box.h }}
                     onPointerDown={(event) => startItemDrag(event, item)}
                     aria-pressed={isSel}
@@ -6814,7 +6833,8 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   </div>
                   {selected.type === 'indoor' && (
                     <div className="text-[11px] text-muted-foreground">
-                      {(() => { const p = indoorPreset(selected.spec?.model); return p.exact ? `Spec-sheet size ${p.w} W × ${p.d} D × ${p.h} H` : `Approx. ${p.series} outline — no published size for this model, type it in`; })()} · R/A at the rear, S/A at the front.
+                      {(() => { const p = indoorPreset(selected.spec?.model); return p.exact ? `Catalogue size ${p.w} W × ${p.d} D × ${p.h} H` : `Approx. ${p.series} outline — no published size for this model, type it in`; })()} · R/A at the rear, S/A at the front. Connection positions are schematic.
+                      {indoorReference(selected.spec?.model) && <a className="block underline" href={indoorReference(selected.spec?.model).source} target="_blank" rel="noreferrer">Manufacturer dimensions</a>}
                     </div>
                   )}
                 </div>
