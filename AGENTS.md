@@ -1,6 +1,6 @@
 # Notes for any AI working on this repo (Claude, ChatGPT/Codex, etc.)
 
-Owner: Gerad (Echo Air Conditioning). He's an HVAC sales and design engineer, not a programmer. Keep replies short and plain.
+Owner: Gerad. He's an HVAC sales and design engineer, not a programmer. Keep replies short and plain.
 
 ## Ground rules
 
@@ -86,8 +86,8 @@ Owner: Gerad (Echo Air Conditioning). He's an HVAC sales and design engineer, no
 
 ## Unit sizes (19 Oct 2026)
 
-- `src/data/unitDims.js` holds spec-sheet H x W x D (mm) for the costing-sheet ducted units, indoor and outdoor, matched by regex on the model name (first match wins). `indoorPreset()` and `pairOutdoor()` use it, and fall back to the series outline when a model isn't listed (ActronAir Aires 10/20/23, Braemar, old R410a Fujitsu big units).
-- `src/data/ductedModels.js` was refreshed from Echo DOMESTIC costings 11-10-26 (Ducted tab, unit groups only). Model names in saved drawings are unchanged.
+- `src/data/unitDims.js` holds spec-sheet H x W x D (mm) for ducted units, indoor and outdoor, from makers' pages, matched by regex on the model name (first match wins). `indoorPreset()` and `pairOutdoor()` use it, and fall back to the series outline when a model isn't listed (ActronAir Aires 10/20/23, Braemar, old R410a Fujitsu big units).
+- Unit lists live in `src/data/equipment.js` (see the private beta section). Model names in saved drawings are never rewritten.
 
 ## Drawing style (19 Oct 2026 review) — keep it like a CAD mechanical plan
 
@@ -174,7 +174,7 @@ Owner: Gerad (Echo Air Conditioning). He's an HVAC sales and design engineer, no
 
 ## Advantage Air Exact Air (16 Nov 2026)
 
-- Parts `earbig` (Big, 1 in / up to 6 out), `earmini` (Mini, 1 in / 2 out) in Fittings and `earclip` (Clip-in zone, 1 in / 1 out) in Zoning & controls. These are the bodies Echo fits with MyPlace.
+- Parts `earbig` (Big, 1 in / up to 6 out), `earmini` (Mini, 1 in / 2 out) in Fittings and `earclip` (Clip-in zone, 1 in / 1 out) in Zoning & controls. Used with MyPlace.
 - All rules live in `src/lib/exactAir.js` (sizes, outlet limits, ports, parts-list lines); tests in `test/exactair.test.mjs`. Symbol: `ExactAirSymbol.jsx`.
 - Spec keys: `inlet`, `outs` ("3 outlets"), `o1`–`o6` size, `d1`–`d6` damper (Zone 1–8 / Manual damper / No damper), `cable`. Clip-in: `inlet`, `outlet`, `zone`, `cable`. Port ids `in`, `o1`–`o6` (clip-in `w` / `e`, so it cuts into a flex run like a zone motor).
 - Big body = three faces; a face takes one large outlet (14"/16") or a pair up to 12". `earOptions` only offers sizes that still fit and `earNormalize` shrinks extras to 12" when the count changes. The face layout is read from the E-BEAR 1 data sheet — check against the price book before changing.
@@ -184,7 +184,7 @@ Owner: Gerad (Echo Air Conditioning). He's an HVAC sales and design engineer, no
 
 - DuctPlanner has its own look. Never match another product's colours, layout, icons or wording. Competitor research is for workflows and missing features only.
 
-- App frame `src/layouts/OwnerLayout.jsx`: white left sidebar (Create project, Projects, Backup, theme, Echo logo) + 44px white title bar. Pages set the title through the outlet context `setScreen({ title, subtitle, drawing })`. While a drawing is open the sidebar folds to icons and shows nothing that leaves the drawing (unsaved work only closes through the drawing's own Projects button). Phones: no sidebar, Backup sits in the title bar.
+- App frame `src/layouts/OwnerLayout.jsx`: white left sidebar (Create project, Projects, Backup, company details, theme) + 44px white title bar. Pages set the title through the outlet context `setScreen({ title, subtitle, drawing })`. While a drawing is open the sidebar folds to icons and shows nothing that leaves the drawing (unsaved work only closes through the drawing's own Projects button). Phones: no sidebar, Backup sits in the title bar.
 - Projects home: stat cards (`StatCard`), New project form, Jobs table. Sidebar "Create project" fires the `dp:new-project` window event; Phase1 focuses the form.
 - Colours in `src/theme.css` only: indigo `--primary` (DuctPlanner's original hue), light grey page, white cards; `--brand-navy` and `--brand-cyan` are only used in the logo mark. Font Inter.
 - Parts library pictures: `src/assets/editor-fittings/*.svg` (104×72, galvanised style), picked by `PART_PREVIEW` in DrawingWorkspace.jsx. Most were drawn by `tools/make_icons.py` (python3 tools/make_icons.py src/assets/editor-fittings); the drawing itself keeps the CAD plan symbols.
@@ -210,3 +210,14 @@ Owner: Gerad (Echo Air Conditioning). He's an HVAC sales and design engineer, no
 - **Auto Layout again**: placed parts carry `auto: true`; outlets moved by hand get `pinned: true` and are kept.
 - **Air by zone** (`src/lib/zoneAirflow.js`) shows in the Checks tab.
 - Tests: `npm test`; browser: `test/browser/commercial-acceptance.mjs`.
+
+## Private beta preparation (16 Dec 2026, later the same day)
+
+- **No company in the code.** `src/lib/companyProfile.js` holds name, logo, ABN, contacts, "drawn by", PDF choices, pricing-app address and own unit models, in `dp-company` (localStorage). `titleBlock()` decides what prints. `test/companyProfile.test.mjs` fails if a company, person or private address appears in `src`, `public` or `functions`. Never commit a company file.
+- **Equipment** (`src/data/equipment.js`, `src/lib/equipmentList.js`): makers' figures only, source on each range, blanks where unclear. Read `docs/equipment-sources.md` first. The old pair-coil table was wrong for 19 of 37 units that could be checked: never restore it. Never reorder `PAIR_COILS`; drawings store the position.
+- BTO / DBTO defaults are fixed with `def:` because old drawings fall back to them. Don't rely on list order.
+- **Auto Layout sizes** (`src/lib/matchSizes.js`): positions first, then one pass picks listed sizes that agree along each chain. Ducts only go up from what the air needs. Then `settle()` shifts fittings so no duct bends tighter than its diameter.
+- **Backups** now carry `settings` (company, My parts, watch words) and are read back after being made. Restore fills gaps only, and gives a clashing picture a new key (from `plans-web` PR 19).
+- **Beta gate**: `functions/_middleware.js`, fails closed. `docs/beta-access.md`. If you change `public/_headers`, change `SAFETY_HEADERS` too (a test checks).
+- `public/sw.js`: passes sign-in redirects, 401 and 403 through, and stores a plain copy of `/index.html` because Cloudflare redirects it and a redirected copy will not open offline.
+- Browser test: `test/browser/beta-acceptance.mjs` measures the printed page with poppler. `serve.mjs` now copies Cloudflare's `/index.html` redirect and can switch the gate on.

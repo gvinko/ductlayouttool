@@ -24,4 +24,38 @@ Branch `claude/commercial-release` in `gvinko/ductlayouttool`. Not merged, not d
 
 - Two-storey droppers and a level-below overlay. Assessed: levels are separate records with their own scale and no shared origin, so both need an alignment step per level first. Airflow and the parts list would also have to cross levels.
 - Sketch to Plan (`plans-web` PR 21): conflicts in `DrawingWorkspace.jsx` and `AGENTS.md`. Needs its own merge and browser run.
-- Auto Layout picks standard plenum and BTO sizes; where a duct differs the plan marks it with `!`.
+- ~~Auto Layout picks standard plenum and BTO sizes; where a duct differs the plan marks it with `!`.~~ Fixed below.
+
+---
+
+# Private beta preparation (same day)
+
+Still on `claude/commercial-release`. Not merged, not deployed, no visibility change, nobody invited, nothing spent.
+
+## Done
+
+| Area | Change |
+| --- | --- |
+| Company | Built-in company, person, logo and pricing address removed. Company details dialog, PDF choices, company file in and out, carried in backups. |
+| Equipment | Costing-sheet lists replaced with makers' figures: 84 ducted and 22 split models. Gaps left blank. |
+| Auto Layout | Duct and fitting sizes always agree, using listed BTO sizes. 400 generated layouts checked while building; 80 stay in the test suite. |
+| Bends | The matched sizes first left 271 of 800 ducts too tight. A settle step brings that to 0 of 800. |
+| Backup | Read back after saving; warns if too big to restore or a picture is missing. Clashing pictures no longer stop a restore. |
+| Offline | The saved start page was a redirected copy on Cloudflare, which browsers will not open. Reproduced in the test server and fixed. |
+| Access | Gate on every address, refuses by default. Sign-in pages and refusals are no longer hidden by the saved copy. |
+
+## Found along the way
+
+- The old pair-coil table disagreed with the makers for 19 of 37 units compared. Old drawings opened here now show the corrected coil, or ask. The live app still has the old table.
+- The old parts-list button sent customer names to one private pricing app. It is now off unless a company sets its own address.
+
+## Codex
+
+Checked 16 Dec. No new commits since 14 Dec; its two latest DuctPlanner branches are already merged in full. Taken now: restore re-keying and its tests (PR 19), and the redirected start page finding from PR 13. Not taken: PR 13's document panel (one record, and it would add a second units table) and PR 21 Sketch to Plan (deferred by the owner).
+
+## Not finished
+
+- The Cloudflare beta site does not exist yet. The connected Cloudflare account is empty, so it needs the owner (`docs/beta-access.md`). The gate has been tested with real signatures in Node and in a browser against the test server, not on Cloudflare itself.
+- Fitting bodies have not been checked against a maker's dimension drawing. Two suppliers' pages give collar sizes only.
+- Git history in both repositories still holds the removed company details and lists.
+- The manual checklist has not been run by a person.

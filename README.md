@@ -1,6 +1,6 @@
 # Ductplanner
 
-HVAC duct design, takeoff and workshop drawings for Echo Air Conditioning, for domestic and commercial jobs.
+HVAC duct design, takeoff and workshop drawings for domestic and commercial jobs.
 Moved off Apper on 14 Oct 2026. There is no login and no cloud database. Everything saves in the browser on your computer.
 
 ## Moving your drawings from plans-web.pages.dev
@@ -9,6 +9,14 @@ This is a new web address, so it starts empty: browser storage belongs to one ad
 1. Open the old app (plans-web.pages.dev) → Backup → **Back up now (zip)**.
 2. Open the new app → Backup → **Restore from backup** → pick that zip.
 Restore only adds or updates jobs, so it's safe to run more than once.
+
+## Company details
+
+No company is built in. Sidebar > **Add company details** sets the name, logo, ABN, contact details and what prints on the PDF. **Save company file** copies them to another computer. Never commit a company file.
+
+## Private beta
+
+See `docs/beta-access.md` and `docs/beta-manual-checklist.md`.
 
 ## Run it on your computer
 
@@ -30,6 +38,8 @@ Restore only adds or updates jobs, so it's safe to run more than once.
    - Build output directory: `dist`
    - Environment variable: `NODE_VERSION` = `22`
 4. Deploy. Every push to `main` redeploys automatically.
+
+The site refuses everyone until Cloudflare Access is set up, or `BETA_ACCESS=public` is set (`docs/beta-access.md`).
 
 `public/_redirects` makes page refreshes work on Cloudflare.
 

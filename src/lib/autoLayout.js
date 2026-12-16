@@ -334,6 +334,8 @@ export function buildLayout(rooms, opts) {
   plenum.cx = sa.x + (dx * fitted.uh) / 2;
   plenum.cy = sa.y + (dy * fitted.uh) / 2;
 
+  settle({ items, connections, fixed: [fcu, plenum, ...keep], ctx, ppm });
+
   // 6. Return air: hallway if there is one, else the room nearest the unit.
   const fcuPt = { x: fcu.cx, y: fcu.cy };
   const raRoom = rooms.find((r) => r.type === 'hall')
@@ -391,6 +393,42 @@ export function buildLayout(rooms, opts) {
       notes,
     },
   };
+}
+
+// With the final sizes known, shift and turn any branch fitting, reducer or zone motor whose duct would bend
+// tighter than its own diameter. Nothing else moves: not the unit, the plenum or an outlet.
+function settle({ items, connections, fixed, ctx, ppm }) {
+  const byId = new Map([...fixed, ...items].map((i) => [i.id, i]));
+  const ducts = connections.filter((c) => c.type !== 'return');
+  const reachOf = (i) => { const b = ctx.itemBox(i); return Math.max(b.w, b.h) / 2; };
+  const tightness = (c) => {
+    const r = ctx.route(c, byId.get(c.from.itemId), byId.get(c.to.itemId)).pts;
+    return { short: Math.max(0, 1 - minRadius(r) / ((c.size / 1000) * ppm)), len: routeLength(r) / ppm };
+  };
+  const movable = items.filter((i) => ['bto', 'zone', 'reducer'].includes(i.type));
+  const cost = (it, mine) => {
+    const bends = mine.reduce((n, c) => { const t = tightness(c); return n + (t.short > 0.04 ? 3 + t.short * 25 : 0) + t.len * 0.6; }, 0);
+    const own = reachOf(it);
+    const clash = [...byId.values()].reduce((n, o) => (o === it ? n : n + Math.max(0, (own + reachOf(o)) * 0.75 - dist({ x: it.cx, y: it.cy }, { x: o.cx, y: o.cy })) / ppm), 0);
+    return bends + clash * 12;
+  };
+  for (let pass = 0; pass < 4; pass += 1) {
+    let better = false;
+    movable.forEach((it) => {
+      const mine = ducts.filter((c) => c.from.itemId === it.id || c.to.itemId === it.id);
+      if (!mine.some((c) => tightness(c).short > 0.04)) return;
+      const was = { cx: it.cx, cy: it.cy, rot: it.rot };
+      let best = { ...was, c: cost(it, mine) - 0.2 };
+      for (const m of [0, 0.3, 0.7, 1.2]) for (let a = 0; a < (m ? 8 : 1); a += 1) for (const turn of [0, -20, 20, -45, 45, -80, 80]) {
+        Object.assign(it, { cx: was.cx + Math.cos((a * Math.PI) / 4) * m * ppm, cy: was.cy + Math.sin((a * Math.PI) / 4) * m * ppm, rot: (((was.rot || 0) + turn) % 360 + 360) % 360 });
+        const c = cost(it, mine);
+        if (c < best.c) best = { cx: it.cx, cy: it.cy, rot: it.rot, c };
+      }
+      Object.assign(it, { cx: best.cx, cy: best.cy, rot: best.rot });
+      if (best.cx !== was.cx || best.cy !== was.cy || best.rot !== was.rot) better = true;
+    });
+    if (!better) return;
+  }
 }
 
 // Smallest model in a list whose kW covers the load.

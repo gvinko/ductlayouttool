@@ -76,3 +76,5 @@ logs
 *.pid
 *.seed
 *.pid.lock
+# Filled-in company files hold contact details
+*Ductplanner company file*.json

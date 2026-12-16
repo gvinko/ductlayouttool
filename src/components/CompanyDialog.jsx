@@ -126,7 +126,7 @@ export default function CompanyDialog({ open, onOpenChange }) {
               Title block colour
             </label>
           </div>
-          <Field label="Note at the foot of each drawing" value={c.pdf.footer} onChange={setIn('pdf', 'footer')} />
+          <Field label="Note under the title block" value={c.pdf.footer} onChange={setIn('pdf', 'footer')} />
         </section>
 
         <section className="space-y-3 border-t border-border pt-3">

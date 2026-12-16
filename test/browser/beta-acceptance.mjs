@@ -41,6 +41,7 @@ const base0 = { items: [], connections: [], joins: [], sketch: [], scale: { pxPe
 async function newJob(page) {
   await page.goto(base);
   await page.getByPlaceholder('Customer name').fill('Beta job');
+  await page.getByPlaceholder('Suburb').fill('Test');
   await page.getByRole('button', { name: 'New project', exact: true }).click();
   await openJob(page);
 }
@@ -58,9 +59,8 @@ const { ctx, page } = await session({ viewport: { width: 1720, height: 1080 } })
 const shot = (name, p = page) => p.screenshot({ path: `${out}/beta-${name}.png` });
 // Ask for a PDF the way a person does, then measure it at 10 dots per mm.
 async function pdf(name, { paper, scale, button = 'Make PDF' }) {
-  await page.keyboard.press('Control+p').catch(() => {});
   const dlg = page.getByRole('dialog').filter({ hasText: 'Plan window on the sheet' });
-  if (!(await dlg.isVisible().catch(() => false))) await page.getByRole('button', { name: /^(PDF|Export PDF|Print)/ }).first().click();
+  await page.getByRole('button', { name: 'Export PDF' }).first().click();
   await dlg.waitFor();
   const selects = dlg.locator('select');
   for (let i = 0; i < await selects.count(); i += 1) {
@@ -68,13 +68,12 @@ async function pdf(name, { paper, scale, button = 'Make PDF' }) {
     if (values.includes('A3')) await selects.nth(i).selectOption(paper);
     if (values.includes('100')) await selects.nth(i).selectOption(String(scale));
   }
-  await page.evaluate(() => { window.__snap = null; });
   await dlg.getByRole('button', { name: button }).click();
   await page.waitForTimeout(900);
   const file = `${out}/beta-${name}.pdf`;
   writeFileSync(file, await page.pdf({ printBackground: true, preferCSSPageSize: true }));
-  execFileSync('pdftoppm', ['-r', '254', '-f', '1', '-l', '1', '-png', '-singlefile', file, file.replace('.pdf', '')]);
-  return { file, png: file.replace('.pdf', '.png'), text: execFileSync('pdftotext', ['-layout', file, '-']).toString() };
+  execFileSync('pdftoppm', ['-q', '-r', '254', '-f', '1', '-l', '1', '-png', '-singlefile', file, file.replace('.pdf', '')]);
+  return { file, png: file.replace('.pdf', '.png'), text: execFileSync('pdftotext', ['-q', '-layout', file, '-']).toString() };
 }
 // Size in mm of everything of one colour on a 10 dots/mm picture.
 const extent = (png, rgb) => JSON.parse(execFileSync('python3', ['-c', `
@@ -94,11 +93,11 @@ try {
   const dlg = page.getByRole('dialog');
   await dlg.getByLabel('Company name').fill('Northside Test Air');
   await dlg.getByLabel('ABN', { exact: true }).first().fill('51824753556');
-  await dlg.getByLabel('Address').fill('1 Sample Street, Testville NSW 2000');
-  await dlg.getByLabel('Phone').fill('02 5550 1234');
-  await dlg.getByLabel('Email').first().fill('office@example.com');
+  await dlg.getByLabel('Address', { exact: true }).fill('1 Sample Street, Testville NSW 2000');
+  await dlg.getByLabel('Phone', { exact: true }).fill('02 5550 1234');
+  await dlg.getByLabel('Email', { exact: true }).first().fill('office@example.com');
   await dlg.getByLabel('Name', { exact: true }).fill('Sam Tester');
-  await dlg.getByLabel('Note at the foot of each drawing').fill('Confirm on site before ordering');
+  await dlg.getByLabel(/^Note (under|at)/).fill('Confirm on site before ordering');
   await dlg.getByLabel('Logo picture').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(await redLogo(page), 'base64') });
   await dlg.getByAltText('Company logo').waitFor();
   await shot('01-company');
@@ -108,8 +107,7 @@ try {
   pass('company details and logo save, and are still there after a reload');
 
   // ---- Printed scale, both styles ----
-  // Two 600 mm wide purple blocks (zone areas are tinted, so use walls of known length instead): a 10.000 x 4.000 m
-  // rectangle of sheet metal centre lines would carry duct widths, so measure a plan picture drawn to scale.
+  // The plan is a picture with a purple block exactly 10 x 4 m, so the block on the printed page can be measured.
   await page.evaluate(async (ppm) => {
     const c = document.createElement('canvas'); c.width = 20 * ppm; c.height = 12 * ppm;
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#ff00ff'; g.fillRect(5 * ppm, 4 * ppm, 10 * ppm, 4 * ppm);
