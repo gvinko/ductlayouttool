@@ -10,6 +10,10 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     await cache.addAll([...urls].map(url => new Request(url, { cache: 'reload' })));
+    // Cloudflare answers /index.html by redirecting to /. Browsers refuse to open a page from a redirected
+    // copy, so keep a plain one, or the app won't start without signal.
+    const shell = await cache.match('/index.html');
+    if (shell.redirected) await cache.put('/index.html', new Response(await shell.blob(), { headers: shell.headers }));
   })());
 });
 self.addEventListener('activate', event => {
@@ -30,6 +34,8 @@ self.addEventListener('fetch', event => {
       try {
         const response = await fetch(event.request);
         if (response.ok) return response;
+        // Sign-in pages and refusals must reach the person. The saved copy is for no signal, not for no access.
+        if (response.type === 'opaqueredirect' || response.redirected || response.status === 401 || response.status === 403) return response;
       } catch { /* disconnected */ }
       return (await caches.open(cacheName)).match('/index.html');
     })());

@@ -38,11 +38,11 @@ try {
   const original = await snapshot();
   const fileInput = p.locator('input[accept=".zip,application/zip"]').first();
   const input = async (buffer) => fileInput.setInputFiles({name:'disposable.zip',mimeType:'application/zip',buffer});
-  const fixture = async (entries, planKey) => {
+  const fixture = async (entries, planKey, id = 91, name = 'Imported synthetic drawing') => {
     const zip = new JSZip();
     const manifest = {
-      app:'Ductplanner', format:1, projects:[{Id:91,Name:'Imported synthetic drawing'}],
-      pages:[{Id:91,Name:'Level 1',projectId_c:91,drawingJson_c:'[]',planFile_c:planKey?[{key:planKey}]:[]}],
+      app:'Ductplanner', format:1, projects:[{Id:id,Name:name}],
+      pages:[{Id:id,Name:'Level 1',projectId_c:id,drawingJson_c:'[]',planFile_c:planKey?[{key:planKey}]:[]}],
       files:entries.map(([key])=>({key,path:'files/'+key,name:key,type:'image/jpeg'})),
     };
     zip.file('backup.json',JSON.stringify(manifest));
@@ -51,7 +51,6 @@ try {
   };
   for (const [blob, message] of [
     [Buffer.from('invalid ordinary input'),/Invalid or unsupported backup archive/],
-    [await fixture([['new-file','new bytes'],['same-key','different bytes']],'new-file'),/Conflicting backup attachment/],
     [await fixture([['new-file','new bytes']],'missing-file'),/Backup is missing referenced attachment/],
   ]) {
     await input(blob);
@@ -65,6 +64,16 @@ try {
   assert.equal(result[0].length,original[0].length+1);
   assert.deepEqual(result[2].find(([key])=>key==='same-key'),['same-key','original bytes']);
   assert.deepEqual(result[2].find(([key])=>key==='new-file'),['new-file','new bytes']);
+  // The same key with a different picture: both drawings keep their own.
+  await p.waitForTimeout(1500);
+  await input(await fixture([['same-key','different bytes']],'same-key',95,'Clashing picture drawing'));
+  await p.getByRole('button',{name:/^Clashing picture drawing/}).waitFor();
+  const after=await snapshot();
+  assert.deepEqual(after[2].find(([key])=>key==='same-key'),['same-key','original bytes']);
+  const key=after[1].find(r=>r.projectId_c===95).planFile_c[0].key;
+  assert.notEqual(key,'same-key');
+  assert.deepEqual(after[2].find(([k])=>k===key),[key,'different bytes']);
+  console.log('PASS: a different picture under the same key is kept under a new key and its drawing follows it');
   console.log('PASS: invalid archive rejection, late collision/missing attachment rollback, compatible restore and same-content attachment reuse');
 } finally {
   if (out) await ctx.tracing.stop({ path:join(out,'backup-trace.zip') });

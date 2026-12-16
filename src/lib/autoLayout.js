@@ -1,10 +1,10 @@
+import { chainOptions, cheapest, madeToSize, plenumFor } from './matchSizes.js';
 import { flexRoute, minRadius, routeLength } from './flexRoute.js';
 // Automatic ducted layout scenarios.
 // Builds FCU (if needed) -> S/A plenum -> zone motors -> BTO chain -> outlets,
 // plus a return air grille, from rooms that have a heat load and a zone.
 // Everything comes back as normal drawing parts so it can be edited after "Select".
 
-const INCH_FROM_MM = { 150: 6, 200: 8, 250: 10, 300: 12, 350: 14, 400: 16, 450: 18 };
 const ROUND_SIZES = [150, 200, 250, 300, 350, 400, 450];
 const DUCT_VELOCITY = 4; // m/s in flex runs
 const NECK_VELOCITY = 2.5; // m/s through an outlet neck
@@ -12,7 +12,6 @@ const RA_FACE_VELOCITY = 2.5;
 const RA_FREE_AREA = 0.75;
 const MAX_ZONES = 6;
 
-const pad2 = (n) => String(n).padStart(2, '0');
 const neckLps = (mm) => (Math.PI * (mm / 1000) ** 2) / 4 * NECK_VELOCITY * 1000;
 
 export function ductMmFor(lps, min = 150) {
@@ -21,30 +20,10 @@ export function ductMmFor(lps, min = 150) {
   return ROUND_SIZES.find((s) => s >= dia && s >= min) || 450;
 }
 
-function zoneSize(lps) {
-  const mm = Math.max(250, Math.min(400, ductMmFor(lps, 250)));
-  return { 250: '10" (250mm)', 300: '12" (300mm)', 350: '14" (350mm)', 400: '16" (400mm)' }[mm];
-}
-
-function btoSize(inMm, throughMm, branchMm, valid) {
-  const i = Math.max(10, Math.min(18, INCH_FROM_MM[inMm] || 14));
-  const a = Math.max(8, Math.min(i, INCH_FROM_MM[Math.max(throughMm, branchMm)] || 10));
-  const b = Math.max(6, Math.min(a, INCH_FROM_MM[Math.min(throughMm, branchMm)] || 8));
-  const want = `${pad2(i)} / ${pad2(a)} / ${pad2(b)}`;
-  if (valid.includes(want)) return want;
-  const nums = (s) => s.split(' / ').map(Number);
-  const target = [i, a, b];
-  return valid.reduce((best, s) => {
-    const d = nums(s).reduce((n, v, k) => n + Math.abs(v - target[k]), 0);
-    return d < best.d ? { s, d } : best;
-  }, { s: valid[0], d: Infinity }).s;
-}
-
-function plenumSize(spigots, spigotLps) {
-  const inch = spigotLps > 330 ? 16 : 14;
-  const mm = inch === 16 ? 400 : 350;
-  return `${spigots} x ${inch}" (${mm}mm)`;
-}
+// Zone motors come in these four sizes, the same each side.
+const MOTOR_MM = [250, 300, 350, 400];
+const motorSize = (mm) => `${mm / 25}" (${mm}mm)`;
+const motorNeed = (lps) => Math.min(400, ductMmFor(lps, 250));
 
 function raGrilleFor(lps, grilles) {
   const need = lps / 1000 / (RA_FACE_VELOCITY * RA_FREE_AREA);
@@ -80,7 +59,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 /**
  * rooms: [{ id, name, zone, x1, y1, x2, y2, coolW, type }]  (world units, normalised)
  * opts: { option: 'comfort' | 'economy', fcu, model, unitKw, ppm, ctx }
- * ctx: { newItem(type, spec, at, extra), portInfo(item, portId), itemBox(item), btoSizes, raGrilles }
+ * ctx: { newItem(type, spec, at, extra), portInfo(item, portId), itemBox(item), btoStock, raGrilles }
  */
 export function buildLayout(rooms, opts) {
   const { option, ppm, ctx, keep = [] } = opts;
@@ -140,7 +119,7 @@ export function buildLayout(rooms, opts) {
   zones.sort((a, b) => across(a) - across(b));
   zones.forEach((z, i) => perSpigot[Math.floor((i * spigots) / zones.length)].push(z));
   const maxSpigotLps = Math.max(...perSpigot.map((g) => g.reduce((n, z) => n + z.lps, 0)));
-  const plenumDraft = ctx.newItem('saplenum', { size: plenumSize(spigots, maxSpigotLps) }, { x: sa.x, y: sa.y }, { rot: fcu.rot || 0 });
+  const plenumDraft = ctx.newItem('saplenum', { size: plenumFor(Array(spigots).fill(motorNeed(maxSpigotLps))).size }, { x: sa.x, y: sa.y }, { rot: fcu.rot || 0 });
   const pBox = ctx.itemBox(plenumDraft);
   const plenum = { ...plenumDraft, cx: sa.x + (dx * pBox.uh) / 2, cy: sa.y + (dy * pBox.uh) / 2 };
   items.push(plenum);
@@ -184,7 +163,9 @@ export function buildLayout(rooms, opts) {
     const a = ctx.portInfo(fromItem, fromPort);
     const b = ctx.portInfo(toItem, toPort);
     flexWorld += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-    connections.push({ id: id(), type, size, flow: true, from: { itemId: fromItem.id, portId: fromPort }, to: { itemId: toItem.id, portId: toPort }, auto: true });
+    const conn = { id: id(), type, size, flow: true, from: { itemId: fromItem.id, portId: fromPort }, to: { itemId: toItem.id, portId: toPort }, auto: true };
+    connections.push(conn);
+    return conn;
   };
 
   // A branch fitting on the way from `feed` to `next`, turned along the trunk with its branch toward `side`.
@@ -198,10 +179,27 @@ export function buildLayout(rooms, opts) {
     const right = u.x * (side.cy - f.y) - u.y * (side.cx - f.x) >= 0; // branch side of the trunk, sheet coordinates
     return { at: { x: f.x + u.x * along, y: f.y + u.y * along }, u, right };
   };
-  const placeBranch = (feed, side, next, size) => {
+  const placeBranch = (feed, side, next) => {
     const b = branchSpot(ctx.portInfo(feed.item, feed.port), side, next);
     const rot = (((Math.round((Math.atan2(b.u.y, b.u.x) * 1800) / Math.PI) / 10) % 360) + 360) % 360;
-    return ctx.newItem('bto', { size }, b.at, { rot, ...(b.right ? {} : { flipY: true }) });
+    return ctx.newItem('bto', { size: ctx.btoStock[0] }, b.at, { rot, ...(b.right ? {} : { flipY: true }) });
+  };
+
+  // Sizes are chosen after everything has its place. A chain holds the parts and ducts that wait for them.
+  // legs: one per leaf: the duct into the BTO (feed), the BTO, and the duct to the leaf.
+  const useSizes = (chain, pick) => {
+    pick.picks.forEach((leaf, k) => {
+      const leg = chain.legs[k];
+      const bto = pick.btos[k];
+      if (bto) {
+        leg.bto.spec.size = bto.size;
+        if (bto.fit) leg.bto.fit = bto.fit;
+        leg.feed.size = k ? pick.btos[k - 1].through : pick.mm;
+      }
+      leg.duct.size = leaf.mm;
+      leaf.use?.(leaf.mm);
+    });
+    if (pick.custom) notes.push(`${chain.name}: no listed BTO suits those outlet sizes, so it is marked to be made to size.`);
   };
 
   const outletCap = option === 'economy' ? neckLps(300) : neckLps(250);
@@ -210,8 +208,8 @@ export function buildLayout(rooms, opts) {
   const zoneMotors = [];
 
   zones.forEach((z) => {
-    const spot = placeMotor(z, `sa${perSpigot.findIndex((g) => g.includes(z)) + 1}`, ductMmFor(z.lps, 250));
-    const motor = ctx.newItem('zone', { size: zoneSize(z.lps), cable: '12m', zone: z.name }, spot.at, { rot: spot.rot });
+    const spot = placeMotor(z, `sa${perSpigot.findIndex((g) => g.includes(z)) + 1}`, motorNeed(z.lps));
+    const motor = ctx.newItem('zone', { size: motorSize(motorNeed(z.lps)), cable: '12m', zone: z.name }, spot.at, { rot: spot.rot });
     items.push(motor);
     zoneMotors.push({ zone: z, motor });
 
@@ -223,7 +221,7 @@ export function buildLayout(rooms, opts) {
       const kept = keptOutlets(r);
       if (kept.length) {
         const share = roomLps / kept.length;
-        kept.forEach((d) => outlets.push({ item: d, lps: share, mm: ctx.neckMm(d), room: r }));
+        kept.forEach((d) => outlets.push({ item: d, lps: share, options: [{ mm: ctx.neckMm(d), cost: 0 }], room: r }));
         outletCount += kept.length;
         if (kept.some((d) => neckLps(ctx.neckMm(d)) < share * 0.9)) notes.push(`${r.name}: the outlets you placed are small for its air — add one or go up a neck size.`);
         return;
@@ -234,7 +232,9 @@ export function buildLayout(rooms, opts) {
       outletSpots(r, n).forEach((p) => {
         const d = ctx.newItem('supply', { neck: `${neck}mm` }, p);
         items.push(d);
-        outlets.push({ item: d, lps: each, mm: neck, room: r });
+        // A bigger neck is fine (quieter); a smaller one is never offered.
+        const options = neckChoices.filter((mm) => mm >= neck).map((mm) => ({ mm, cost: (mm - neck) / 30, use: (v) => { d.spec.neck = `${v}mm`; } }));
+        outlets.push({ item: d, lps: each, options, room: r });
         outletCount += 1;
       });
     });
@@ -267,51 +267,72 @@ export function buildLayout(rooms, opts) {
     }
     let feed = { item: motor, port: 'e' };
     let remaining = outlets.reduce((n, o) => n + o.lps, 0);
-    outlets.forEach((o, k) => {
-      const runMm = ductMmFor(remaining, 200);
-      if (k === outlets.length - 1) {
-        link(feed.item, feed.port, o.item, 'n', o.mm);
-        return;
-      }
-      const next = outlets[k + 1].item;
-      const throughMm = ductMmFor(remaining - o.lps, 200);
-      const bto = placeBranch(feed, o.item, next, btoSize(runMm, throughMm, o.mm, ctx.btoSizes));
+    const needs = [];
+    const legs = outlets.map((o, k) => {
+      needs.push(Math.min(400, ductMmFor(remaining, 200)));
+      if (k === outlets.length - 1) return { duct: link(feed.item, feed.port, o.item, 'n', 0) };
+      const bto = placeBranch(feed, o.item, outlets[k + 1].item);
       items.push(bto);
-      link(feed.item, feed.port, bto, 'w', runMm);
-      link(bto, 's', o.item, 'n', o.mm);
+      const leg = { bto, feed: link(feed.item, feed.port, bto, 'w', 0), duct: link(bto, 's', o.item, 'n', 0) };
       feed = { item: bto, port: 'e' };
       remaining -= o.lps;
+      return leg;
     });
+    needs[0] = motorNeed(z.lps); // the trunk is also the zone motor's size
+    const leaves = outlets.map((o) => o.options);
+    let options = chainOptions(leaves, needs, ctx.btoStock).filter((c) => MOTOR_MM.includes(c.mm) && c.mm >= needs[0]);
+    if (!options.length && outlets.length > 1) options = [madeToSize(leaves, needs, ctx.btoStock)];
+    const chain = { name: z.name, legs };
+    if (!options.length) {
+      // One small outlet the user placed: a reducer after the motor brings the duct down to its neck.
+      const o = outlets[0];
+      const p = ctx.portInfo(motor, 'e');
+      const reducer = ctx.newItem('reducer', {}, { x: p.x + p.ux * 0.5 * ppm, y: p.y + p.uy * 0.5 * ppm }, { rot: motor.rot });
+      items.push(reducer);
+      const stub = legs[0].duct;
+      stub.to = { itemId: reducer.id, portId: 'w' };
+      stub.size = needs[0];
+      link(reducer, 'e', o.item, 'n', o.options[0].mm);
+      options = [{ mm: needs[0], cost: 0, btos: [], picks: [], done: true }];
+    }
+    motor.sizes = options.map((c) => ({ mm: c.mm, cost: c.cost, use: () => { motor.spec.size = motorSize(c.mm); if (!c.done) useSizes(chain, c); } }));
   });
 
   // 5. Plenum spigots to the zone motors (a BTO splits a spigot shared by two zones).
+  const spigotMm = perSpigot.map(() => 350);
   perSpigot.forEach((group, si) => {
     const portId = `sa${si + 1}`;
-    if (!group.length) return;
-    const motors = group.map((z) => zoneMotors.find((m) => m.zone === z)?.motor).filter(Boolean);
-    const lps = group.reduce((n, z) => n + z.lps, 0);
-    const mm = ductMmFor(lps, 250);
-    if (motors.length === 1) {
-      link(plenum, portId, motors[0], 'w', mm);
-      return;
-    }
+    const motors = group.map((z) => zoneMotors.find((m) => m.zone === z)?.motor).filter((m) => m?.sizes);
+    if (!motors.length) return;
     let feed = { item: plenum, port: portId };
-    let left = lps;
-    motors.forEach((m, k) => {
-      const zLps = group[k].lps;
-      const zMm = ductMmFor(zLps, 250);
-      if (k === motors.length - 1) {
-        link(feed.item, feed.port, m, 'w', zMm);
-        return;
-      }
-      const bto = placeBranch(feed, m, motors[k + 1], btoSize(ductMmFor(left, 250), ductMmFor(left - zLps, 250), zMm, ctx.btoSizes));
+    let left = group.reduce((n, z) => n + z.lps, 0);
+    const needs = [];
+    const legs = motors.map((m, k) => {
+      needs.push(Math.min(400, ductMmFor(left, 250)));
+      if (k === motors.length - 1) return { duct: link(feed.item, feed.port, m, 'w', 0) };
+      const bto = placeBranch(feed, m, motors[k + 1]);
       items.push(bto);
-      link(feed.item, feed.port, bto, 'w', ductMmFor(left, 250));
-      link(bto, 's', m, 'w', zMm);
+      const leg = { bto, feed: link(feed.item, feed.port, bto, 'w', 0), duct: link(bto, 's', m, 'w', 0) };
       feed = { item: bto, port: 'e' };
-      left -= zLps;
+      left -= group[k].lps;
+      return leg;
     });
+    const leaves = motors.map((m) => m.sizes);
+    const pick = cheapest(chainOptions(leaves, needs, ctx.btoStock)) || madeToSize(leaves, needs, ctx.btoStock);
+    useSizes({ name: group.map((z) => z.name).join(' and '), legs }, pick);
+    spigotMm[si] = pick.mm;
+    const lps = group.reduce((n, z) => n + z.lps, 0);
+    if (lps / 1000 / ((Math.PI * (pick.mm / 1000) ** 2) / 4) > DUCT_VELOCITY * 1.15) notes.push(`${group.map((z) => z.name).join(' and ')}: ${Math.round(lps)} L/s is a lot for one ${pick.mm} duct. Consider splitting the zone.`);
   });
+  zoneMotors.forEach(({ motor }) => { delete motor.sizes; });
+
+  // The plenum takes its spigot sizes from the ducts on it, with its flange still on the unit's supply face.
+  const made = plenumFor(spigotMm);
+  plenum.spec.size = made.size;
+  if (made.fit) plenum.fit = made.fit;
+  const fitted = ctx.itemBox(plenum);
+  plenum.cx = sa.x + (dx * fitted.uh) / 2;
+  plenum.cy = sa.y + (dy * fitted.uh) / 2;
 
   // 6. Return air: hallway if there is one, else the room nearest the unit.
   const fcuPt = { x: fcu.cx, y: fcu.cy };

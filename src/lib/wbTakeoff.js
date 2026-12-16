@@ -1,9 +1,6 @@
-// Ductplanner -> WorkBrain take-off (format `ductplanner-takeoff` v1).
-// Ductplanner never prices anything. It sends the bill of materials; WorkBrain matches each
-// line to the WorkBrain Rates sheet and prices only what it can match. See
-// gvinko/workbrain contracts/ductplanner-takeoff.md.
+// Parts list hand-over to a pricing app (format `ductplanner-takeoff` v1). Ductplanner never prices anything:
+// it sends the bill of materials to the address set in Company details.
 
-export const WORKBRAIN_URL = 'https://workbrain-7pz.pages.dev/';
 const MAX_LINES = 500;
 
 const clip = (s, n) => String(s ?? '').slice(0, n);
@@ -93,6 +90,7 @@ function base64url(text) {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export function takeoffLink(pkg) {
-  return `${WORKBRAIN_URL}#wbTakeoff=${base64url(JSON.stringify(pkg))}`;
+// base: the pricing app's address from Company details. The list travels in the # part, which isn't sent to a server.
+export function takeoffLink(pkg, base) {
+  return `${String(base).split('#')[0]}#wbTakeoff=${base64url(JSON.stringify(pkg))}`;
 }

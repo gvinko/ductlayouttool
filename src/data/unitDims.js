@@ -1,5 +1,5 @@
-// Real unit sizes for the ducted systems in the Echo DOMESTIC costing sheet.
-// Each entry: [pattern matched against the costing-sheet model name, indoor [H, W, D], outdoor [H, W, D], outdoor code (when the sheet name doesn't give it)].
+// Published unit sizes, read from manufacturers' pages and manuals.
+// Each entry: [pattern matched against the model name, indoor [H, W, D], outdoor [H, W, D], outdoor code (when the name doesn't give it)].
 // mm, H x W x D. Plan footprint = W x D. null = not published / not confirmed -> the app falls back to the series outline.
 // Sources (Oct 2026): Fujitsu General AU product information pages, Daikin / Mitsubishi / ActronAir AU spec tables
 // (manufacturer catalogues and Lawson Air / Mitsubishi Electric AU listings). Always check the spec sheet before fabricating.
@@ -69,14 +69,18 @@ export const UNIT_DIMS = [
   [/FDYAN(50|60|71)A/, D.std1, D.oS, 'RZA$1C2'],
   [/FDYAN(85|100)A/, D.std1, D.oM, 'RZA$1C2'],
   [/FDYAN(125|140|160)A/, D.std2, D.oL, 'RZA$1C2'],
-  [/FDYA(71|85)A9/, D.std1, D.oM, 'RZAS$1C2'],
-  [/FDYA100A9/, D.std1, D.oL, 'RZAS100C2'],
-  [/FDYA(125|140|160)A9/, D.std2, D.oL, 'RZAS$1C2'],
+  [/FDYA(71|85)A(?:9|V19)/, D.std1, D.oM, 'RZAS$1C2'],
+  [/FDYA100A(?:9|V19)/, D.std1, D.oL, 'RZAS100C2'],
+  [/FDYA(125|140|160)A(?:9|V19)/, D.std2, D.oL, 'RZAS$1C2'],
   [/FDYA180A/, D.prem180, D.oL, 'RZAS180D ~'],
   [/FDYA200A/, D.prem200, D.oL, 'RZAS200DY1'],
   [/FDYUAN?71A/, D.std1, D.oM, ''],
   [/FDYUAN?125A/, D.std2, D.oL, ''],
   [/FDYUAN?160A/, D.uf160, D.oL, ''],
+  [/FBA(50|60)BAVMA/, D.fba1, D.oS, 'RZAV$1C2'],
+  [/FBA71BVMA/, D.fba1, D.oM, 'RZAV71C2'],
+  [/FBA85BVMA/, D.fba2, D.oM, 'RZAV85C2'],
+  [/FBA(100|125|140)BVMA/, D.fba2, D.oF, 'RZAV$1F2'],
   [/FBA(50|60)BA-VC/, D.fba1, D.oS, 'RZAV$1C2'],
   [/FBA71B-VC/, D.fba1, D.oM, 'RZAV71C2'],
   [/FBA85B-VC/, D.fba2, D.oM, 'RZAV85C2'],
@@ -91,6 +95,9 @@ export const UNIT_DIMS = [
 
   // ---- Mitsubishi Electric ----
   [/PEAD-M50/, M.pead50, M.suz50, 'SUZ-M50VAD'],
+  // Compact outdoor PUZ-M (not ZM): its own sizes, Mitsubishi Electric AU page read 16 Dec 2026.
+  [/PEAD-M(100|125)\w* \/ PUZ-M/, M.pead125, [981, 1050, 330], 'PUZ-M$1VKA'],
+  [/PEAD-M140\w* \/ PUZ-M/, M.pead140, M.zm, 'PUZ-M140VKA'],
   [/PEAD-M71.*PUZ-ZM71/, M.pead71, M.zm71, ''],
   [/PEAD-M(60|71)/, M.pead71, M.suz71, 'SUZ-M$1VAD'],
   [/PEAD-M(100|125)/, M.pead125, M.zm, 'PUZ-ZM$1'],
@@ -138,7 +145,7 @@ export const UNIT_DIMS = [
   [/SDHS20D1S/, [290, 1229, 775], null, '~'],
 ];
 
-// Dims for a costing-sheet model name: { indoor: {h,w,d}|null, outdoor: {h,w,d}|null, outdoorCode }.
+// Dims for a model name: { indoor: {h,w,d}|null, outdoor: {h,w,d}|null, outdoorCode }.
 export function unitDims(model) {
   const m = String(model || '');
   if (!m) return null;

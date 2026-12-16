@@ -1,4 +1,4 @@
-// Advantage Air Exact Air Regulators (EAR) — the bodies Echo fits with MyPlace.
+// Advantage Air Exact Air Regulators (EAR) used with MyPlace.
 // Sizes and limits are from Advantage Air's data sheets (E-BEAR 1, E-MEAR 1, E-CEAR 1).
 // Big body: three outlet faces. A face takes one large outlet (up to 16") or a
 // pair of small ones (up to 12"), so 6 x 12" or 3 x 16" at most.

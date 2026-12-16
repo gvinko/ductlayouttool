@@ -13,7 +13,8 @@ import { pipeRun } from '@/lib/pipeRun';
 import { zoneAdequacy } from '@/lib/zoneAirflow';
 import { branchEnvelope, branchCutInSize } from '@/lib/branchFitting';
 import { indoorReference } from '@/data/indoorReferences';
-import { ECHO_LOGO } from '@/assets/echoLogo';
+import { getCompany, titleBlock } from '@/lib/companyProfile';
+import { useCompany } from '@/hooks/useCompany';
 import { IndoorUnitPlan, OutdoorUnitPlan, FanSectionPlan, CoilSectionPlan, SupplyPlenumPlan } from '@/components/UnitSymbol';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,10 +22,9 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { sdk } from '@/services/sdk';
-import { DUCTED_MODELS } from '@/data/ductedModels';
+import { PAIR_COILS, findUnit, unitCoil, unitGroups } from '@/lib/equipmentList';
+import { BTO_STOCK, DBTO_STOCK } from '@/data/fittingSizes';
 import { unitDims } from '@/data/unitDims';
-import { SPLIT_MODELS } from '@/data/splitModels';
-import { PAIR_COILS, UNIT_COIL } from '@/data/pipeSizing';
 import AutoLayoutDialog from '@/components/AutoLayoutDialog';
 import CleanSymbol, { CLEAN_TYPES, CleanIndoor } from '@/components/CleanSymbol';
 import { CLIMATES, DEFAULT_CLIMATE, ROOM_TYPES, ORIENTS, SHADING, CEILINGS, WALLS, GLAZING, calcRoomLoad } from '@/lib/heatLoad';
@@ -92,7 +92,7 @@ function ensurePdfWorker() {
   return pdfWorkerReady;
 }
 
-// ---- Catalogue: names and sizes mirror the Echo DOMESTIC costing sheet ----
+// ---- Catalogue. Part names are saved in drawings, so never rename one ----
 
 const RA_GRILLES = ['600 x 400', '750 x 400', '750 x 550', '900 x 400', '900 x 500', '900 x 550', 'Half Tile', 'Full Tile'];
 const RA_BOXES = [
@@ -105,10 +105,8 @@ const RA_BOXES = [
   'Half Tile Box - 1 x 14"', 'Half Tile Box - 1 x 16"',
   'Full Tile Box - 2 x 14"', 'Full Tile Box - 2 x 16"', 'Full Tile Box - 2 x 18"',
 ];
-// Sizes read inlet / straight-through / branch(es), in inches. Costing-sheet sizes first,
+// Sizes read inlet / straight-through / branch(es), in inches. Sizes suppliers list first,
 // then every other combination so any fitting can be drawn.
-const BTO_SHEET = ['16 / 14 / 14', '16 / 14 / 10', '14 / 14 / 12', '14 / 14 / 10', '14 / 12 / 12', '14 / 12 / 10', '14 / 10 / 10', '12 / 10 / 10', '12 / 10 / 08', '10 / 08 / 08'];
-const DBTO_SHEET = ['14 / 10 / 10 / 10', '16 / 10 / 10 / 10'];
 const pad2 = (n) => String(n).padStart(2, '0');
 const BTO_ALL = [18, 16, 14, 12, 10].flatMap((i) => {
   const out = [];
@@ -120,8 +118,9 @@ const DBTO_ALL = [18, 16, 14, 12].flatMap((i) => {
   for (let a = i - 2; a >= 8; a -= 2) for (let b = a; b >= 8; b -= 2) for (let c = b; c >= 8; c -= 2) out.push(`${pad2(i)} / ${pad2(a)} / ${pad2(b)} / ${pad2(c)}`);
   return out;
 });
-const BTO_SIZES = [...BTO_SHEET, ...BTO_ALL.filter((s) => !BTO_SHEET.includes(s))];
-const DBTO_SIZES = [...DBTO_SHEET, ...DBTO_ALL.filter((s) => !DBTO_SHEET.includes(s))];
+const BTO_SIZES = [...BTO_STOCK, ...BTO_ALL.filter((s) => !BTO_STOCK.includes(s))];
+// Their defaults (def:) are what older drawings fall back to, so they stay put whatever order the lists are in.
+const DBTO_SIZES = [...DBTO_STOCK, ...DBTO_ALL.filter((s) => !DBTO_STOCK.includes(s))];
 const ZONE_SIZES = ['10" (250mm)', '12" (300mm)', '14" (350mm)', '16" (400mm)'];
 const ZONE_NAMES = ['Zone 1', 'Zone 2', 'Zone 3', 'Zone 4', 'Zone 5', 'Zone 6', 'Zone 7', 'Zone 8'];
 // Per-tag colours (part labels and run size tags). '' = follow the TEXT colour.
@@ -163,7 +162,7 @@ const mmShort = (v) => { const m = String(v).match(/\((\d+)mm\)/); return m ? `$
 const compact = (v) => String(v).replace(/ /g, '');
 const kwShort = (v) => { const m = String(v).match(/(\d+(?:\.\d+)?)\s?kW/i); return m ? `${m[1]}kW` : ''; };
 
-// Pull model codes out of a costing-sheet unit name, e.g.
+// Pull model codes out of a unit name, e.g.
 // 'Daikin FDYAN71A-C2V 7.1kW Standard Single Phase' -> indoor FDYAN71A-C2V
 // 'Actron Aires CRS10AS / EVA10AS - 10.0kW (1Ph)'  -> outdoor CRS10AS, indoor EVA10AS
 const CODE_RE = /^[A-Z]{2,}[A-Z0-9-]*\d[A-Z0-9-]*$/;
@@ -215,9 +214,9 @@ const CATALOG = [
   {
     group: 'Equipment',
     items: [
-      { type: 'indoor', label: 'FCU (Indoor Unit)', tag: 'FCU', role: 'unit', specs: [{ key: 'model', label: 'Model', sheet: 'Ducted Unit', groups: [...DUCTED_MODELS, ACTRON_2PC_GROUP], placeholder: CHOOSE_MODEL, short: indoorShort }] },
+      { type: 'indoor', label: 'FCU (Indoor Unit)', tag: 'FCU', role: 'unit', specs: [{ key: 'model', label: 'Model', sheet: 'Ducted Unit', get groups() { return [...unitGroups('ducted', getCompany().units), ACTRON_2PC_GROUP]; }, placeholder: CHOOSE_MODEL, short: indoorShort }] },
       { type: 'outdoor', label: 'Condenser (Outdoor Unit)', tag: 'CU', role: 'none', noDuct: 'Condensers connect by refrigerant pipe, not duct.', specs: [{ key: 'body', label: 'Unit size', options: OUTDOOR_BODIES.map((b) => b.label), noTakeoff: true }] },
-      { type: 'splitindoor', label: 'Split System', tag: 'SS', role: 'none', noDuct: 'Split systems connect by refrigerant pipe, not duct.', specs: [{ key: 'model', label: 'Model', sheet: 'Split Unit', groups: SPLIT_MODELS, placeholder: CHOOSE_MODEL, short: indoorShort }] },
+      { type: 'splitindoor', label: 'Split System', tag: 'SS', role: 'none', noDuct: 'Split systems connect by refrigerant pipe, not duct.', specs: [{ key: 'model', label: 'Model', sheet: 'Split Unit', get groups() { return unitGroups('split', getCompany().units); }, placeholder: CHOOSE_MODEL, short: indoorShort }] },
       { type: 'fansection', label: 'Actron 2-Piece — Fan Section', tag: 'FAN', role: 'section', specs: [{ key: 'model', label: 'System', options: ACTRON_2PC.map((m) => m.model), short: (v) => actronPair(v)?.fanCode || '' }] },
       { type: 'coilsection', label: 'Actron 2-Piece — Coil Section', tag: 'COIL', role: 'section', specs: [{ key: 'model', label: 'System', options: ACTRON_2PC.map((m) => m.model), short: (v) => actronPair(v)?.coilCode || '' }] },
       { type: 'saplenum', label: 'S/A Plenum', tag: 'SAP', role: 'supplyFit', specs: [{ key: 'size', label: 'Size', sheet: 'S/A Plenum', options: ['1 x 14" (350mm)', '2 x 14" (350mm)', '3 x 14" (350mm)', '1 x 16" (400mm)', '2 x 16" (400mm)', '3 x 16" (400mm)', '3 x 12" (300mm)', '2 x 18" (450mm)', '3 x 18" (450mm)'], short: (v) => v.split(' (')[0].replace(/ /g, '') }] },
@@ -256,8 +255,8 @@ const CATALOG = [
   {
     group: 'Fittings',
     items: [
-      { type: 'bto', label: 'BTO', tag: 'BTO', role: 'fit', specs: [{ key: 'size', label: 'Size', sheet: 'BTO', options: BTO_SIZES, short: compact }] },
-      { type: 'dbto', label: 'DBTO', tag: 'DBTO', role: 'fit', specs: [{ key: 'size', label: 'Size', sheet: 'DBTO', options: DBTO_SIZES, short: compact }] },
+      { type: 'bto', label: 'BTO', tag: 'BTO', role: 'fit', specs: [{ key: 'size', label: 'Size', sheet: 'BTO', options: BTO_SIZES, def: '16 / 14 / 14', short: compact }] },
+      { type: 'dbto', label: 'DBTO', tag: 'DBTO', role: 'fit', specs: [{ key: 'size', label: 'Size', sheet: 'DBTO', options: DBTO_SIZES, def: '14 / 10 / 10 / 10', short: compact }] },
       { type: 'earbig', label: 'Exact Air — Big (1 in, up to 6 out)', tag: 'BEAR', role: 'fit', specs: earSpecs('earbig') },
       { type: 'earmini', label: 'Exact Air — Mini (1 in, 2 out)', tag: 'MEAR', role: 'fit', specs: earSpecs('earmini') },
       { type: 'reducer', label: 'Reducer', tag: 'RED', role: 'fit', sheet: 'Reducers' },
@@ -625,19 +624,6 @@ const SIZE_COLORS = { 150: '#14b8a6', 200: '#0ea5e9', 250: '#22c55e', 300: '#eab
 const sizeColor = (mm) => SIZE_COLORS[mm] || '#94a3b8';
 const CASING = { supply: '#1e293b', return: '#991b1b', flex: '#475569', exhaust: '#6b21a8', oa: '#155e75' };
 
-// Printed on the PDF title block and pick slip.
-const COMPANY = {
-  name: 'Echo Air Conditioning Pty. Ltd.',
-  line: '4/63 Smeaton Grange Road, Smeaton Grange NSW 2567 · (02) 9792 1200',
-};
-// Designer details printed in the title block.
-const DESIGNER = {
-  name: 'Gerad Vinko',
-  role: 'Air Conditioning Sales and Design',
-  mobile: '0418 223 073',
-  email: 'gerad@echoairconditioning.com.au',
-  accounts: 'accounts@echoairconditioning.com.au',
-};
 // What the drawing is issued as, with the note printed under the title block.
 const DRAWING_KINDS = {
   concept: { label: 'Concept design', note: 'Concept only — not for construction or fabrication.' },
@@ -925,7 +911,7 @@ function portSizeMm(item, portId) {
       return spec.box && spec.box !== 'None' ? inchesInText(spec.box) : null;
     case 'bto':
     case 'dbto': {
-      const parts = String(spec.size || (item.type === 'bto' ? BTO_SIZES[0] : DBTO_SIZES[0])).split('/').map((s) => INCH_MM[Number(s.trim())] || null);
+      const parts = String(spec.size || (item.type === 'bto' ? '16 / 14 / 14' : '14 / 10 / 10 / 10')).split('/').map((s) => INCH_MM[Number(s.trim())] || null);
       const order = item.type === 'bto' ? { w: 0, e: 1, s: 2 } : { w: 0, e: 1, s: 2, n: 3 };
       const i = order[portId];
       return i == null ? null : parts[i] ?? null;
@@ -1776,6 +1762,7 @@ function migrateItems(list) {
 }
 
 export default function DrawingWorkspace({ page, project, onSave, onSaveProject, onBack, levels = [], onSwitchLevel, onAddLevel, onAddLevelsWithPlans, onSaveDocs, onSavePageText }) {
+  const company = useCompany();
   const [items, setItems] = useState([]);
   const [connections, setConnections] = useState([]);
   const [joins, setJoins] = useState([]); // [{ id, a:{itemId,portId}, b:{itemId,portId} }]
@@ -2693,7 +2680,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   function pipeCalc(conn, metres) {
     const unit = [conn.from.itemId, conn.to.itemId].map((id) => items.find((i) => i.id === id)).find((i) => i && i.type !== 'outdoor');
     const kg = conn.topUp && Number(conn.topUpKg) > 0 ? Number(conn.topUpKg) : null;
-    return { ...pipeRun(conn, metres, unit?.type), kg };
+    // Limits typed on the run win; otherwise use the manufacturer's published ones when the unit is listed.
+    const own = (v) => v != null && v !== '';
+    const listed = findUnit(unit?.spec?.model);
+    return { ...pipeRun({ ...conn, maxLen: own(conn.maxLen) ? conn.maxLen : listed?.maxLen, maxRise: own(conn.maxRise) ? conn.maxRise : listed?.maxRise }, metres, unit?.type), kg, listed };
   }
 
   // Ticking top-up asks for the kg from the unit's spec.
@@ -2708,7 +2698,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   function pipeCoil(conn) {
     if (conn.coil != null && conn.coil !== 'auto') return { idx: Number(conn.coil), auto: false };
     const unit = [conn.from.itemId, conn.to.itemId].map((id) => items.find((i) => i.id === id)).find((i) => i && (i.type === 'indoor' || i.type === 'splitindoor' || i.type === 'coilsection'));
-    const idx = !unit ? undefined : unit.type === 'coilsection' ? actronPair(unit.spec?.model)?.pipe : UNIT_COIL[unit.spec?.model];
+    const idx = !unit ? undefined : unit.type === 'coilsection' ? actronPair(unit.spec?.model)?.pipe : unitCoil(unit.spec?.model, company.units);
     return { idx: idx ?? null, auto: true };
   }
 
@@ -2738,15 +2728,15 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
-  // Send the parts list to WorkBrain, which prices it from the WorkBrain Rates sheet.
+  // Send the parts list to the company's own pricing app, when one is set in Company details.
   function sendToWorkBrain() {
     const job = jobEquipment(equipment, page, levels);
     let pkg;
     try { pkg = buildTakeoff({ equipment: job.equipment, project: project || {}, page, drawing: job.levels > 1 ? `All levels (${job.levels})` : undefined }); } catch (err) { toast.error(err.message); return; }
     if (!pkg.lines.length) { toast.error('Nothing to send yet.'); return; }
-    const win = window.open(takeoffLink(pkg), 'workbrain');
+    const win = window.open(takeoffLink(pkg, company.takeoffUrl), 'workbrain');
     if (!win) { toast.error('Pop-up blocked', { description: 'Allow pop-ups for Ductplanner, then try again.' }); return; }
-    toast.message(`Opened WorkBrain with ${pkg.lines.length} lines${job.levels > 1 ? ` from ${job.levels} levels` : ''}`, { description: pkg.job.wbJobRef ? `Job ${pkg.job.wbJobRef}` : 'Not linked to a WorkBrain job yet — open this job from WorkBrain to link it.' });
+    toast.message(`Opened your pricing app with ${pkg.lines.length} lines${job.levels > 1 ? ` from ${job.levels} levels` : ''}`, { description: pkg.job.wbJobRef ? `Job ${pkg.job.wbJobRef}` : 'Not linked to a job there yet.' });
     try { win.opener = null; } catch { /* cross-origin */ }
     if (job.missing.length) toast.warning(`Not included: ${job.missing.join(', ')}`, { description: 'Open each of those levels once so its parts are saved, then send again.', duration: 12000 });
   }
@@ -4212,7 +4202,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     itemBox: (item) => itemBox(item, ppm),
     neckMm: (item) => portSizeMm(item, 'n') || 250,
     route: (conn, a, b) => flowRoute(conn, a, b, ppm),
-    btoSizes: BTO_SIZES,
+    btoStock: BTO_STOCK,
     raGrilles: RA_GRILLES,
   };
   const modelKw = (m) => parseFloat(kwShort(m)) || 0;
@@ -5171,22 +5161,23 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const cust = printMode === 'customer';
     const kind = cust ? CUSTOMER_KIND : DRAWING_KINDS[layout.kind] || null;
     const refs = cust ? '' : (layout.refs || '').trim();
+    const brand = titleBlock(company);
     return (
-      <div className="border-b-2 border-black pb-2 mb-2">
+      <div className="border-b-2 pb-2 mb-2" data-title-block style={{ borderColor: brand.accent }}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2">
-            <img src={ECHO_LOGO} alt="Echo Air Conditioning" className="h-12 w-auto shrink-0" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
+            {brand.logo && <img src={brand.logo} alt="" className="h-12 max-w-40 w-auto shrink-0 object-contain" />}
             <div>
-              <div className="text-base font-bold">{COMPANY.name}</div>
-              <div className="text-[10px]">{COMPANY.line}</div>
+              {brand.name && <div className="text-base font-bold" style={{ color: brand.accent }}>{brand.name}</div>}
+              {brand.lines.map((line) => <div key={line} className="text-[10px]">{line}</div>)}
             </div>
           </div>
-          <div className="text-[9px] leading-tight border-l border-black pl-2">
-            <div className="font-bold text-[10px]">{`Drawn: ${DESIGNER.name}`}</div>
-            <div>{DESIGNER.role}</div>
-            <div>{`m ${DESIGNER.mobile}`}</div>
-            <div>{DESIGNER.email}</div>
-          </div>
+          {brand.drawn && (
+            <div className="text-[9px] leading-tight border-l border-black pl-2">
+              <div className="font-bold text-[10px]">{`Drawn: ${brand.drawn.name}`}</div>
+              {brand.drawn.lines.map((line) => <div key={line}>{line}</div>)}
+            </div>
+          )}
           <div className="text-right">
             {kind && printMode !== 'pick' && <div className="inline-block border-2 border-black px-1.5 text-[10px] font-bold uppercase tracking-wider mb-0.5">{kind.label}</div>}
             <div className="text-base font-bold uppercase tracking-wide">{title}</div>
@@ -5199,6 +5190,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
             {refs && <span>{`${kind ? ' ' : ''}Read with: ${refs}`}</span>}
           </div>
         )}
+        {printMode !== 'pick' && brand.footer && <div className="mt-0.5 text-[9px]">{brand.footer}</div>}
       </div>
     );
   }
@@ -6887,6 +6879,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                       {field.groups ? (
                         <>
                           <option value={field.placeholder}>{field.placeholder}</option>
+                          {value !== field.placeholder && !field.groups.some((g) => g.models.includes(value)) && <option value={value}>{`${value} (on this drawing)`}</option>}
                           {field.groups.map((g) => (
                             <optgroup key={g.group} label={g.group}>
                               {g.models.map((m) => <option key={m} value={m}>{m}</option>)}
@@ -6986,7 +6979,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                 );
               })()}
               {(selected.type === 'bto' || selected.type === 'dbto') && (
-                <p className="text-[11px] text-muted-foreground">{`Sizes read inlet / straight-through / branch${selected.type === 'dbto' ? 'es' : ''}. Open ends show their size — the green IN arrow is the inlet (large end). The first ${selected.type === 'dbto' ? DBTO_SHEET.length : BTO_SHEET.length} sizes are from your costing sheet.`}</p>
+                <p className="text-[11px] text-muted-foreground">{`Sizes read inlet / straight-through / branch${selected.type === 'dbto' ? 'es' : ''}. Open ends show their size — the green IN arrow is the inlet (large end). The first ${selected.type === 'dbto' ? DBTO_STOCK.length : BTO_STOCK.length} sizes are from your costing sheet.`}</p>
               )}
               {selected.type === 'zonearea' && (
                 <label className="flex flex-col gap-1 text-xs">
@@ -7225,8 +7218,8 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                       </label>
                     )}
                     {numField('Height difference, indoor to outdoor (m)', 'riseM', 'not entered')}
-                    {numField('Max pipe length (m) — unit manual', 'maxLen', `guide ${pc.max}`)}
-                    {numField('Max height difference (m) — unit manual', 'maxRise', 'not entered')}
+                    {numField('Max pipe length (m) — unit manual', 'maxLen', pc.listed?.maxLen ? `${pc.listed.maxLen} (manufacturer)` : `guide ${pc.max}`)}
+                    {numField('Max height difference (m) — unit manual', 'maxRise', pc.listed?.maxRise ? `${pc.listed.maxRise} (manufacturer)` : 'not entered')}
                     {m != null && showLoads && (
                       <div className={`rounded-md border px-2 py-1.5 text-xs font-semibold ${pc.over ? 'border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200' : 'border-border bg-muted/50'}`}>
                         {pc.overRise ? `${fmtM(pc.rise)} m height — over the ${pc.maxRise} m limit` : pc.overLen ? `${fmtM(pc.total)} m — over the ${pc.max} m ${pc.maxLenKnown ? 'limit' : 'guide'}` : `${fmtM(pc.total)} m of ${pc.max} m ${pc.maxLenKnown ? 'allowed' : '(guide only)'}`}
@@ -7966,10 +7959,12 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   <ApperIcon name="Download" size={14} />
                   CSV
                 </Button>
-                <Button variant="outline" size="sm" onClick={sendToWorkBrain} title="Price this list in WorkBrain">
-                  <ApperIcon name="Send" size={14} />
-                  WorkBrain
-                </Button>
+                {company.takeoffUrl && (
+                  <Button variant="outline" size="sm" onClick={sendToWorkBrain} title={`Price this list at ${new URL(company.takeoffUrl).host}`}>
+                    <ApperIcon name="Send" size={14} />
+                    Price list
+                  </Button>
+                )}
               </div>
             )}
           </div>
@@ -8064,7 +8059,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         onRoomPatch={patchRoom}
         zoneNames={ZONE_NAMES}
         fcuLabel={autoFcu ? `${tags[autoFcu.id] || 'FCU'} ${shortSpec(autoFcu)}`.trim() : ''}
-        modelGroups={DUCTED_MODELS}
+        modelGroups={unitGroups('ducted', company.units)}
         kwOf={modelKw}
         onGenerate={generateAuto}
       />

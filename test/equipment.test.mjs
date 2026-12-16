@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DUCTED_RANGES, SPLIT_RANGES } from '../src/data/equipment.js';
+import { PAIR_COILS, cleanOwnUnits, findUnit, unitCoil, unitGroups, unitName } from '../src/lib/equipmentList.js';
+import { unitDims } from '../src/data/unitDims.js';
+
+const coil = (name, own) => { const i = unitCoil(name, own); return i == null ? null : PAIR_COILS[i].split(' - ')[0]; };
+
+test('every range says where its figures came from and when they were read', () => {
+  [...DUCTED_RANGES, ...SPLIT_RANGES].forEach((r) => {
+    assert.ok(r.source.length > 10 && /^\d{4}-\d\d-\d\d$/.test(r.read), r.range);
+    r.units.forEach((u) => assert.ok(u.kW > 1 && u.kW < 30, u.indoor));
+  });
+  const names = [...unitGroups('ducted'), ...unitGroups('split')].flatMap((g) => g.models);
+  assert.equal(new Set(names).size, names.length);
+});
+
+test('every listed ducted unit has a published size on the plan', () => {
+  DUCTED_RANGES.forEach((r) => r.units.forEach((u) => assert.ok(unitDims(unitName(r, u))?.indoor, unitName(r, u))));
+});
+
+test('pipe sizes follow the manufacturer, for new names and for names in older drawings', () => {
+  assert.equal(coil('Fujitsu ARTH45KHTA 12.5kW'), "3/8'' x 5/8''");
+  assert.equal(coil('ARTH45KHTA 12.5kW High static Single Phase R32'), "3/8'' x 5/8''");
+  assert.equal(coil('ARTH24KHTA 7.1kW High static Single Phase R32'), "1/4'' x 1/2''");
+  assert.equal(coil('Actron Advance CRV15BT / EVV15BS - 14.6kW (3Ph)'), "3/8'' x 3/4''");
+});
+
+test('unknown or unclear pipe sizes come back empty, so the app asks', () => {
+  assert.equal(unitCoil('ActronAir EVV19BS / CRV19BT 19kW'), null);
+  assert.equal(unitCoil('Daikin FDYAN125AV1 / RZA125C2V1 12.5kW'), null);
+  assert.equal(unitCoil('Choose a model'), null);
+  assert.equal(findUnit('FDYAN125AV1'), null, 'two outdoor units suit it');
+});
+
+test('the saved order of pair coils never changes: drawings store the position', () => {
+  assert.deepEqual(PAIR_COILS.map((c) => c.slice(0, 12)), ["1/4'' x 3/8'", "1/4'' x 1/2'", "1/4'' x 5/8'", "3/8'' x 5/8'", "3/8'' x 3/4'"]);
+});
+
+test('a company’s own units come first and bad entries are dropped', () => {
+  const own = cleanOwnUnits({ ducted: [{ group: 'Mine', models: ['X1 5kW', '', 'X1 5kW'] }, { models: 'no' }], coils: { 'X1 5kW': 1, bad: 99 } });
+  assert.deepEqual(own, { ducted: [{ group: 'Mine', models: ['X1 5kW'] }], split: [], coils: { 'X1 5kW': 1 } });
+  assert.equal(unitGroups('ducted', own)[0].group, 'Mine');
+  assert.equal(coil('X1 5kW', own), "1/4'' x 1/2''");
+  assert.deepEqual(cleanOwnUnits(null), { ducted: [], split: [], coils: {} });
+});

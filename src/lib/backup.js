@@ -5,6 +5,8 @@ import Dexie from 'dexie';
 const loadZip = () => import('jszip').then((m) => m.default);
 import { db } from '@/services/localDb';
 import { planRestore } from '@/lib/restorePlan';
+import { prepareRestoredFiles } from '@/lib/restoreFiles';
+import { restoreSettings, settingsForBackup } from '@/lib/backupSettings';
 import { BACKUP_LIMITS, inspectBackupArchive, readBackupEntry, sameAttachment } from '@/lib/backupLimits';
 
 const LAST_KEY = 'ductplanner-last-backup';
@@ -35,6 +37,30 @@ export function backupFileName(d = new Date()) {
 }
 
 
+// Read a finished backup back the way a restore would, so a bad one is found now and not when it's needed.
+async function checkBackup(blob, manifest) {
+  try {
+    const entries = await inspectBackupArchive(blob);
+    const JSZip = await loadZip();
+    const z = await JSZip.loadAsync(await blob.arrayBuffer());
+    await readBackupEntry(z.file('backup.json'), entries.get('backup.json'));
+    for (const f of manifest.files) {
+      if (!entries.has(f.path)) return `the picture “${f.name}” is missing from this computer, so it is not in the backup`;
+      await readBackupEntry(z.file(f.path), entries.get(f.path), f.type);
+    }
+    const keys = new Set(manifest.files.map((f) => f.key));
+    for (const row of [...manifest.projects, ...manifest.pages]) {
+      for (const field of ['planFile_c', 'sitePhotos_c', 'specDocs_c']) {
+        const gone = (row[field] || []).find((m) => m?.key && !keys.has(m.key));
+        if (gone) return `“${row.Name || 'a drawing'}” refers to “${gone.name || 'a picture'}”, which is missing from this computer`;
+      }
+    }
+    return '';
+  } catch (err) {
+    return /limits/.test(err?.message || '') ? 'it is too big to be restored in one go. Delete old site photos or finished jobs, then back up again' : 'it did not read back correctly. Try again';
+  }
+}
+
 const safe = (s) => String(s || 'untitled').replace(/[\\/:*?"<>|]+/g, '-').trim().slice(0, 60) || 'untitled';
 
 export async function buildBackupZip() {
@@ -44,6 +70,7 @@ export async function buildBackupZip() {
     format: 1,
     exportedAt: new Date().toISOString(),
     counts: { projects: projects.length, levels: pages.length, files: files.length },
+    settings: settingsForBackup(),
     projects,
     pages,
     files: files.map(({ key, name, type, size, addedOn }) => ({ key, name, type, size, addedOn, path: `files/${key}` })),
@@ -64,7 +91,7 @@ export async function buildBackupZip() {
     if (f.blob) z.file(`files/${f.key}`, await f.blob.arrayBuffer());
   }
   const blob = await z.generateAsync({ type: 'blob', mimeType: 'application/zip', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-  return { blob, manifest };
+  return { blob, manifest, problem: await checkBackup(blob, manifest) };
 }
 
 // ---- Optional backup folder (e.g. your Dropbox folder) ----
@@ -125,7 +152,7 @@ function download(blob, name) {
 // Make a backup. Writes into the chosen folder if there is one (asking for
 // permission if needed), otherwise downloads it. Returns where it went.
 export async function runBackup({ ask = true } = {}) {
-  const { blob, manifest } = await buildBackupZip();
+  const { blob, manifest, problem } = await buildBackupZip();
   const name = backupFileName();
   const folder = await getBackupFolder();
   if (folder && (await folderWritable(folder, ask))) {
@@ -133,13 +160,13 @@ export async function runBackup({ ask = true } = {}) {
     const w = await fh.createWritable();
     await w.write(blob);
     await w.close();
-    markBackedUp();
-    return { where: 'folder', folderName: folder.name, name, manifest };
+    if (!problem) markBackedUp(); // a faulty backup is still saved, but the reminder stays on
+    return { where: 'folder', folderName: folder.name, name, manifest, problem };
   }
   if (!ask) return null;
   download(blob, name);
-  markBackedUp();
-  return { where: 'download', name, manifest };
+  if (!problem) markBackedUp();
+  return { where: 'download', name, manifest, problem };
 }
 
 // Weekly: when the app opens and a backup is due, write it to the chosen folder
@@ -180,21 +207,20 @@ export async function restoreBackup(file) {
   }
   let summary;
   await db.transaction('rw', db.projects, db.plan_pages, db.files, async () => {
-    const plan = planRestore(manifest, { projects: await db.projects.toArray(), pages: await db.plan_pages.toArray() });
-    summary = plan.summary;
+    const planned = planRestore(manifest, { projects: await db.projects.toArray(), pages: await db.plan_pages.toArray() });
+    summary = planned.summary;
+    // Pictures already here are left alone. A different picture under the same key comes in under a new one,
+    // so neither drawing ends up with the wrong plan behind it.
+    const here = new Set(await db.files.toCollection().primaryKeys());
+    const incoming = [];
+    for (const row of fileRows) {
+      const existing = here.has(row.key) ? await db.files.get(row.key) : null;
+      if (!existing || !(await Dexie.waitFor(sameAttachment(existing.blob, row.blob)))) incoming.push(row);
+    }
+    const plan = prepareRestoredFiles(planned, incoming, here, () => crypto.randomUUID());
     if (plan.projects.length) await db.projects.bulkPut(plan.projects);
     if (plan.pages.length) await db.plan_pages.bulkPut(plan.pages);
-    // A restore must not replace an existing image used by a live drawing.
-    for (const row of fileRows) {
-      const existing = await db.files.get(row.key);
-      if (existing) {
-        // Refuse ambiguous keys rather than attach the wrong image to either drawing.
-        const same = await Dexie.waitFor(sameAttachment(existing.blob, row.blob));
-        if (!same) throw new Error('Conflicting backup attachment: ' + row.name);
-        continue;
-      }
-      await db.files.add(row);
-    }
+    if (plan.files.length) await db.files.bulkAdd(plan.files);
     for (const row of [...plan.projects, ...plan.pages]) {
       for (const field of ['planFile_c', 'sitePhotos_c', 'specDocs_c']) {
         for (const meta of row[field] || []) {
@@ -203,5 +229,6 @@ export async function restoreBackup(file) {
       }
     }
   });
-  return { ...summary, projects: manifest.projects?.length || 0, levels: manifest.pages?.length || 0, files: fileRows.length, exportedAt: manifest.exportedAt };
+  const settings = restoreSettings(manifest.settings);
+  return { ...summary, settings, projects: manifest.projects?.length || 0, levels: manifest.pages?.length || 0, files: fileRows.length, exportedAt: manifest.exportedAt };
 }

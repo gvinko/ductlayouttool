@@ -1,13 +1,16 @@
 import { Link, Outlet } from 'react-router-dom';
 import { Suspense, lazy, useState } from 'react';
-import { FolderOpen, PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react';
+import { Building2, FolderOpen, PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react';
 // The backup menu (Radix dropdown + JSZip) loads after the page shows.
 const BackupMenu = lazy(() => import('@/components/BackupMenu'));
 import ThemeToggle from '@/components/ThemeToggle';
 import BrandMark from '@/components/BrandMark';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { APP_CONFIG } from '@/config/app.config';
-import { ECHO_LOGO } from '@/assets/echoLogo';
+import { useCompany } from '@/hooks/useCompany';
+
+// Opened rarely, so it isn't part of the first page load.
+const CompanyDialog = lazy(() => import('@/components/CompanyDialog'));
 
 // App frame: white sidebar on the left, page title bar on top (44px high: the drawing
 // toolbars stick directly under it at top-11 / top-[90px]).
@@ -18,6 +21,10 @@ export default function OwnerLayout() {
   const [screen, setScreen] = useState({ title: 'Projects', subtitle: '', drawing: false });
   const [folded, setFolded] = useState(false);
   const narrow = folded || screen.drawing;
+  const company = useCompany();
+  const [companyOpen, setCompanyOpen] = useState(false);
+  const [companySeen, setCompanySeen] = useState(false);
+  const openCompany = () => { setCompanySeen(true); setCompanyOpen(true); };
 
   return (
     <div className="flex min-h-svh bg-background">
@@ -53,8 +60,17 @@ export default function OwnerLayout() {
 
         <div className={`flex flex-col gap-2 border-t border-border p-2.5 ${narrow ? 'items-center' : ''}`}>
           <Suspense fallback={<span className="block h-9" aria-hidden="true" />}><BackupMenu full collapsed={narrow} /></Suspense>
+          <button
+            type="button"
+            onClick={openCompany}
+            title={narrow ? 'Company details' : undefined}
+            aria-label="Company details"
+            className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${narrow ? 'justify-center' : ''}`}
+          >
+            {!narrow && company.logo ? <img src={company.logo} alt="" className="h-7 max-w-16 shrink-0 rounded bg-white object-contain px-0.5" /> : <Building2 size={17} aria-hidden="true" />}
+            {!narrow && <span className="min-w-0 flex-1 truncate">{company.name || 'Add company details'}</span>}
+          </button>
           {!narrow && <ThemeToggle className="self-start" />}
-          {!narrow && <img src={ECHO_LOGO} alt="Echo Air Conditioning" loading="lazy" decoding="async" className="mt-1 h-9 w-auto self-start rounded bg-white px-1" />}
           {!screen.drawing && (
             <button
               type="button"
@@ -77,6 +93,7 @@ export default function OwnerLayout() {
           {screen.subtitle && <span className="hidden truncate text-sm text-muted-foreground sm:block">{screen.subtitle}</span>}
           {/* Phones have no sidebar: backup and theme live up here. */}
           <div className="ml-auto flex items-center gap-2 md:hidden">
+            <button type="button" onClick={openCompany} aria-label="Company details" className="flex size-9 items-center justify-center rounded-md border border-border text-muted-foreground"><Building2 size={16} aria-hidden="true" /></button>
             <Suspense fallback={<span className="inline-block h-8 w-9" aria-hidden="true" />}><BackupMenu /></Suspense>
           </div>
         </header>
@@ -86,6 +103,7 @@ export default function OwnerLayout() {
           </ErrorBoundary>
         </main>
       </div>
+      {companySeen && <Suspense fallback={null}><CompanyDialog open={companyOpen} onOpenChange={setCompanyOpen} /></Suspense>}
     </div>
   );
 }

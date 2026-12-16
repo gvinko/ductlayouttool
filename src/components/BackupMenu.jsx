@@ -40,7 +40,8 @@ export default function BackupMenu({ full = false, collapsed = false }) {
       const f = await getBackupFolder();
       if (live) setFolder(f);
       const done = await autoBackupIfDue();
-      if (done && live) {
+      if (done?.problem && live) toast.warning('Weekly backup needs checking', { description: `${done.name}: ${done.problem}.`, duration: 20000 });
+      else if (done && live) {
         setDays(daysSinceBackup());
         toast.success('Weekly backup saved', { description: `${done.name} → ${done.folderName}` });
       }
@@ -53,7 +54,8 @@ export default function BackupMenu({ full = false, collapsed = false }) {
     try {
       const res = await runBackup({ ask: true });
       setDays(daysSinceBackup());
-      if (res?.where === 'folder') toast.success('Backup saved', { description: `${res.name} → ${res.folderName}` });
+      if (res?.problem) toast.warning('Backup saved, but check it', { description: `${res.name}: ${res.problem}.`, duration: 20000 });
+      else if (res?.where === 'folder') toast.success('Backup saved', { description: `${res.name} → ${res.folderName}` });
       else if (res) toast.success('Backup downloaded', { description: `${res.name} — move it into Dropbox, or choose a backup folder so it goes there by itself.` });
     } catch (err) {
       toast.error('Backup failed', { description: err?.message || 'Try again.' });
@@ -79,7 +81,7 @@ export default function BackupMenu({ full = false, collapsed = false }) {
     setBusy(true);
     try {
       const r = await restoreBackup(file);
-      toast.success('Backup restored', { description: `${r.added} added, ${r.updated} updated, ${r.copied} kept as restored copies, ${r.skipped} already up to date. Reloading…` });
+      toast.success('Backup restored', { description: `${r.added} added, ${r.updated} updated, ${r.copied} kept as restored copies, ${r.skipped} already up to date${r.settings.length ? `, plus ${r.settings.join(', ')}` : ''}. Reloading…` });
       setTimeout(() => window.location.reload(), 1200);
     } catch (err) {
       toast.error('Restore failed', { description: err?.message || 'Check the file and try again.' });
