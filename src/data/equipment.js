@@ -1,5 +1,5 @@
 // Equipment list. Every figure here was read from the source named on its range, not from any
-// company's price list or costing sheet. Rules for adding to it:
+// company's price list. Rules for adding to it:
 //   - rated (nett) cooling kW, pipe sizes and limits come from the manufacturer's own page or manual
 //   - leave a value out when the source doesn't state it for that exact model; the app then asks
 //   - record where and when it was read (docs/equipment-sources.md)
