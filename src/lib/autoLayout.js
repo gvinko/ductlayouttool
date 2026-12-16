@@ -158,6 +158,7 @@ export function buildLayout(rooms, opts) {
   const placeMotor = (z, spigot, size) => {
     const c = centre(z);
     const from = ctx.portInfo(plenum, spigot);
+    const served = z.rooms.filter((r) => r.type !== 'hall').map((r) => ({ x: (r.x1 + r.x2) / 2, y: (r.y1 + r.y2) / 2 }));
     const radius = (size / 1000) * ppm;
     const reach = shared ? [1.9, 2.5, 3.2, 4] : [1, 1.4, 1.9, 2.5, 3.2];
     let best = null;
@@ -171,7 +172,8 @@ export function buildLayout(rooms, opts) {
         const d = dist(at, c) || 1;
         const turn = 1 - (u.x * (c.x - at.x) + u.y * (c.y - at.y)) / d; // 0 facing the rooms, 2 facing away
         const hits = feed.filter((p, k) => k > 2 && inSolid(p, 0.1 * ppm)).length + [0.25, 0.5, 0.75].filter((t) => inSolid({ x: at.x + (c.x - at.x) * t, y: at.y + (c.y - at.y) * t }, 0.15 * ppm)).length;
-        const cost = routeLength(feed) / ppm + d / ppm + turn * 2.5 + Math.max(0, 1 - minRadius(feed) / radius) * 12 + hits * 4;
+        const close = served.reduce((n, p) => n + Math.max(0, 2.6 - dist(p, at) / ppm), 0); // room left for the branch fittings before the outlets
+        const cost = close * 4 + routeLength(feed) / ppm + d / ppm + turn * 2.5 + Math.max(0, 1 - minRadius(feed) / radius) * 12 + hits * 4;
         if (!best || cost < best.cost) best = { cost, at, deg };
       }
     }

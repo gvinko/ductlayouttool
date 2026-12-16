@@ -207,12 +207,16 @@ try {
   assert.ok(d.connections.every((c) => c.flow && c.auto));
   const ids = new Set(d.items.map((i) => i.id));
   assert.ok(d.connections.every((c) => ids.has(c.from.itemId) && ids.has(c.to.itemId)));
+  // No loops: no duct is much longer than the straight line between its ends.
+  const loops = await page.evaluate(() => [...document.querySelectorAll('svg path[stroke="transparent"]')].map((p) => { const L = p.getTotalLength(); const a = p.getPointAtLength(0); const b = p.getPointAtLength(L); return { L, ratio: L / Math.hypot(a.x - b.x, a.y - b.y) }; }).filter((r) => r.ratio > 1.6 && r.L > 60));
+  assert.deepEqual(loops, [], 'ducts run without loops');
   pass(`Auto Layout: ${outlets.length} outlets, ${d.connections.length} ducts, every duct joined at both ends`);
 
   await tab(/^Checks/);
   await page.locator('[data-zone-air]').waitFor();
   const checksText = await page.locator('[data-zone-air]').locator('..').innerText();
   assert.ok(!/Undersized/.test(checksText), 'Checks must not reject the unit Auto Layout picked');
+  assert.ok(!/bends tighter/.test(checksText), 'Auto Layout must not draw a kinked duct');
   assert.equal(await page.locator('[data-zone-air] [data-status]').count(), 4);
   await shot('08-checks-zone-air');
   pass('Checks agrees with the suggested unit and shows air by zone');
