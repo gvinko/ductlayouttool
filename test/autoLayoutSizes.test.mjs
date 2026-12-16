@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildLayout, ductMmFor } from '../src/lib/autoLayout.js';
 import { chainOptions, madeToSize, parseBto, plenumFor } from '../src/lib/matchSizes.js';
 import { FIT_GEOM, fitSizes, fittingShape, flipPort, isShaped, matchDuctSizes, shapedPorts } from '../src/lib/fittingGeometry.js';
-import { flexRoute, minRadius } from '../src/lib/flexRoute.js';
+import { flexRoute, minRadius, routeLength } from '../src/lib/flexRoute.js';
 import { networkAirflow } from '../src/lib/airflow.js';
 import { BTO_STOCK, DBTO_STOCK } from '../src/data/fittingSizes.js';
 
@@ -37,7 +37,13 @@ const ctx = {
     return { x: it.cx + x * Math.cos(a) - y * Math.sin(a), y: it.cy + x * Math.sin(a) + y * Math.cos(a), ux: Math.cos(out), uy: Math.sin(out), dir: ['e', 's', 'w', 'n'][q] };
   },
   neckMm: (it) => Number(String(it.spec.neck).match(/\d+/)[0]),
-  route: (c, a, b) => { const pts = flexRoute(ctx.portInfo(a, c.from.portId), ctx.portInfo(b, c.to.portId), [], (c.size / 1000) * PPM); return { pts, cost: pts.length }; },
+  // A ceiling diffuser is fed from whichever side suits, as in the drawing.
+  route: (c, a, b) => {
+    const r = (c.size / 1000) * PPM;
+    const to = b.type === 'supply' ? [0, 90, 180, 270].map((rot) => ctx.portInfo({ ...b, rot }, 'n')) : [ctx.portInfo(b, c.to.portId)];
+    return to.map((q) => flexRoute(ctx.portInfo(a, c.from.portId), q, [], r))
+      .map((pts) => ({ pts, cost: routeLength(pts) * (1 + Math.max(0, 1 - minRadius(pts) / r)) })).reduce((x, y) => (y.cost < x.cost ? y : x));
+  },
   btoStock: BTO_STOCK,
   raGrilles: ['600 x 400', '900 x 500', '900 x 550', 'Full Tile'],
 };
@@ -88,6 +94,7 @@ test('Auto Layout: every duct matches both its fittings, in listed sizes, across
   let btos = 0;
   let ducts = 0;
   let tight = 0;
+  let loops = 0;
   for (let i = 1; i <= 20; i += 1) {
     const rnd = seeded(i);
     const rooms = house(rnd, 1 + (i % 8), 1 + Math.floor(rnd() * 11));
@@ -96,13 +103,19 @@ test('Auto Layout: every duct matches both its fittings, in listed sizes, across
     ['comfort', 'economy'].forEach((option) => [kw, kw * 0.6].forEach((unitKw) => {
       const o = verify(rooms, { option, unitKw, fcu, model: 'x' });
       const by = new Map([...(fcu ? [fcu] : []), ...o.items].map((x) => [x.id, x]));
-      o.connections.filter((c) => c.type !== 'return').forEach((c) => { ducts += 1; if (minRadius(ctx.route(c, by.get(c.from.itemId), by.get(c.to.itemId)).pts) < (c.size / 1000) * PPM * 0.95) tight += 1; });
+o.connections.forEach((c) => {
+        const { pts } = ctx.route(c, by.get(c.from.itemId), by.get(c.to.itemId));
+        ducts += 1;
+        if (minRadius(pts) < (c.size / 1000) * PPM * 0.95) { tight += 1; }
+        if (routeLength(pts) > 60 && routeLength(pts) / Math.hypot(pts[0].x - pts.at(-1).x, pts[0].y - pts.at(-1).y) > 1.6) loops += 1;
+      });
       btos += o.items.filter((x) => x.type === 'bto').length;
       customs += o.items.filter((x) => x.type === 'bto' && x.fit).length;
     }));
   }
   assert.ok(btos > 100);
   assert.equal(tight, 0, `${tight} of ${ducts} ducts bend tighter than their own diameter`);
+  assert.equal(loops, 0, 'no duct goes the long way round');
   assert.equal(customs, 0, 'houses Auto Layout draws by itself never need a made-to-size BTO');
 });
 

@@ -66,7 +66,7 @@ test('the parts list only goes to the address the company set', () => {
 
 test('no company, person or private address is built into the app', () => {
   const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${dir}/${f.name}`) : [`${dir}/${f.name}`]));
-  const banned = /\becho\b(?! -)|gerad|vinko|smeaton|9792 ?1200|0418 ?223|workbrain-7pz/i;
+  const banned = /\becho\b(?! -)|gerad|vinko|smeaton|costing sheet\.|9792 ?1200|0418 ?223|workbrain-7pz/i;
   [...files('src'), ...files('public'), ...files('functions'), 'index.html'].filter((f) => /\.(jsx?|css|html|svg|txt|json)$/.test(f))
     .forEach((f) => readFileSync(f, 'utf8').split('\n').forEach((line, i) => assert.ok(!banned.test(line), `${f}:${i + 1} ${line.slice(0, 120)}`)));
 });

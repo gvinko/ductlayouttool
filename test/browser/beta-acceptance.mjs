@@ -164,6 +164,13 @@ try {
 
   // ---- Auto Layout: no size mismatch, both styles ----
   const room = (id, name, zone, x, y, w, h, type) => ({ id, kind: 'room', name, zone, x1: 150 + x * PPM, y1: 110 + y * PPM, x2: 150 + (x + w) * PPM, y2: 110 + (y + h) * PPM, hl: { type } });
+  // Take the measuring block off the plan so the pictures are readable.
+  await page.evaluate(async () => {
+    const db = await new Promise((r) => { const q = indexedDB.open('ductplanner'); q.onsuccess = () => r(q.result); });
+    const all = await new Promise((r) => { const q = db.transaction('plan_pages').objectStore('plan_pages').getAll(); q.onsuccess = () => r(q.result); });
+    await new Promise((res) => { const tx = db.transaction('plan_pages', 'readwrite'); tx.objectStore('plan_pages').put({ ...all[0], planFile_c: [] }); tx.oncomplete = res; });
+    db.close();
+  });
   const houses = {
     'four bedroom': [room('r1', 'Master', 'Zone 1', 0, 0, 4.5, 4.2, 'bed'), room('r2', 'Bed 2', 'Zone 2', 4.7, 0, 3.5, 3.4, 'bed'), room('r3', 'Bed 3', 'Zone 2', 8.4, 0, 3.5, 3.4, 'bed'), room('r4', 'Bed 4', 'Zone 2', 12.1, 0, 3.6, 3.4, 'bed'), room('r5', 'Hall', 'Zone 2', 4.7, 3.6, 11, 1.3, 'hall'), room('r6', 'Family', 'Zone 3', 7.5, 9.6, 8.2, 5.2, 'living'), room('r7', 'Lounge', 'Zone 4', 0, 9.6, 5, 5.2, 'living')],
     'one zone, no hall': [room('a', 'Living', 'Zone 1', 0, 0, 6, 5, 'living'), room('b', 'Bed 1', 'Zone 1', 6.2, 0, 4, 4, 'bed'), room('c', 'Bed 2', 'Zone 1', 6.2, 4.4, 4, 4, 'bed')],
@@ -183,6 +190,8 @@ try {
       await openJob(page);
       const marked = await page.locator('[data-drawing-canvas] svg text').evaluateAll((t) => t.map((x) => x.textContent).filter((x) => x.startsWith('! ')));
       assert.deepEqual(marked, [], `${name} (${style}) has mismatched ducts`);
+      const loops = await page.evaluate(() => [...document.querySelectorAll('svg path[stroke="transparent"]')].filter((p) => { const L = p.getTotalLength(); const a = p.getPointAtLength(0); const b = p.getPointAtLength(L); return L > 60 && L / Math.hypot(a.x - b.x, a.y - b.y) > 1.6; }).length);
+      assert.equal(loops, 0, `${name} (${style}) has a looped duct`);
       await shot(`03-${name.replace(/\W+/g, '-')}-${style}`);
       assert.deepEqual((await rows(page)).connections, d.connections, 'changing the look does not change the drawing');
     }

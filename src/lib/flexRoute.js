@@ -1,6 +1,6 @@
 // Natural flexible duct routes. A run leaves each fitting square to its collar, passes through any
 // points the user has locked, and is otherwise the shortest easy curve between them.
-const len = (x, y) => Math.hypot(x, y);
+const len = (x, y) => Math.sqrt(x * x + y * y);
 const unit = (x, y) => { const l = len(x, y) || 1; return { x: x / l, y: y / l }; };
 const STEPS = 18;
 
@@ -34,6 +34,33 @@ export function minRadius(pts) {
 }
 
 const HANDLES = [0.2, 0.33, 0.5, 0.75, 1.1, 1.6];
+// Length and tightest radius of one candidate curve, without building it. Auto Layout tries many thousands.
+const X = new Float64Array(STEPS + 1);
+const Y = new Float64Array(STEPS + 1);
+const D = new Float64Array(STEPS + 1);
+function tryCurve(p, q, ta, tb, radius, d, beat) {
+  const ax = p.x + p.ux * ta; const ay = p.y + p.uy * ta;
+  const bx = q.x - q.ux * tb; const by = q.y - q.uy * tb;
+  let L = 0;
+  for (let i = 0; i <= STEPS; i += 1) {
+    const s = i / STEPS; const k = 1 - s;
+    const w0 = k * k * k; const w1 = 3 * k * k * s; const w2 = 3 * k * s * s; const w3 = s * s * s;
+    X[i] = w0 * p.x + w1 * ax + w2 * bx + w3 * q.x;
+    Y[i] = w0 * p.y + w1 * ay + w2 * by + w3 * q.y;
+    if (i) { D[i] = len(X[i] - X[i - 1], Y[i] - Y[i - 1]); L += D[i]; }
+  }
+  if (L / d >= beat) return Infinity; // already longer than the best: its bends don't matter
+  let least = Infinity; // radius = step / turn
+  for (let i = 1; i < STEPS; i += 1) {
+    const m = (D[i] || 1) * (D[i + 1] || 1);
+    const dot = ((X[i] - X[i - 1]) * (X[i + 1] - X[i]) + (Y[i] - Y[i - 1]) * (Y[i + 1] - Y[i])) / m;
+    if (dot > 0.9999995) continue; // straight
+    const turn = Math.acos(Math.max(-1, dot));
+    least = Math.min(least, (D[i] + D[i + 1]) / 2 / turn);
+  }
+  return L / d + Math.max(0, 1 - least / radius) * 6;
+}
+
 // One span: the shortest curve that keeps to the bend radius, else the gentlest one available.
 function span(p, q, radius) {
   const d = len(q.x - p.x, q.y - p.y);
@@ -41,16 +68,12 @@ function span(p, q, radius) {
   const along = unit(q.x - p.x, q.y - p.y);
   const inline = along.x * p.ux + along.y * p.uy > 0.9986 && along.x * q.ux + along.y * q.uy > 0.9986; // within 3 degrees
   if (inline) return [{ x: p.x, y: p.y }, { x: q.x, y: q.y }];
-  let best = null;
+  let best = { cost: Infinity, t: null };
   for (const a of HANDLES) for (const b of HANDLES) {
-    const pts = bezier(p, q, [a * d, b * d]);
-    const L = routeLength(pts);
-    const r = minRadius(pts);
-    const short = Math.max(0, 1 - r / radius);
-    const cost = L / d + short * 6;
-    if (!best || cost < best.cost) best = { cost, pts };
+    const cost = tryCurve(p, q, a * d, b * d, radius, d, best.cost);
+    if (cost < best.cost) best = { cost, t: [a * d, b * d] };
   }
-  return best.pts;
+  return bezier(p, q, best.t);
 }
 
 // a, b: ports {x, y, ux, uy} with the direction a duct leaves. locks: [{x, y}] fixed by the user.

@@ -350,23 +350,23 @@ export function buildLayout(rooms, opts) {
     const ducts = connections.map((c) => ctx.route(c, byId.get(c.from.itemId), byId.get(c.to.itemId)).pts);
     const box = ctx.itemBox(ra);
     const pad = { x: Math.min((raRoom.x2 - raRoom.x1) / 2, box.w / 2 + 0.1 * ppm), y: Math.min((raRoom.y2 - raRoom.y1) / 2, box.h / 2 + 0.1 * ppm) };
+    // The spot and the way the grille faces are picked together, by the duct they give back to the unit.
+    const raConn = { size: raMm, from: { itemId: ra.id, portId: 'ra1' }, to: { itemId: fcu.id, portId: 'ra' } };
     let spot = null;
     for (let a = 0; a <= 16; a += 1) for (let b = 0; b <= 4; b += 1) {
       const at = { x: raRoom.x1 + pad.x + ((raRoom.x2 - raRoom.x1 - 2 * pad.x) * a) / 16, y: raRoom.y1 + pad.y + ((raRoom.y2 - raRoom.y1 - 2 * pad.y) * b) / 4 };
-      const blocked = items.filter((i) => { const o = ctx.itemBox(i); return Math.abs(i.cx - at.x) < (Math.max(o.w, o.h) + Math.max(box.w, box.h)) / 2 + 0.1 * ppm && Math.abs(i.cy - at.y) < (Math.max(o.w, o.h) + Math.max(box.w, box.h)) / 2 + 0.1 * ppm; }).length;
+      const blocked = [fcu, ...items].filter((i, k, all) => all.indexOf(i) === k).filter((i) => { const o = ctx.itemBox(i); return Math.abs(i.cx - at.x) < (Math.max(o.w, o.h) + Math.max(box.w, box.h)) / 2 + 0.1 * ppm && Math.abs(i.cy - at.y) < (Math.max(o.w, o.h) + Math.max(box.w, box.h)) / 2 + 0.1 * ppm; }).length;
       const under = ducts.filter((pts) => pts.some((q) => Math.abs(q.x - at.x) < box.w / 2 + 0.15 * ppm && Math.abs(q.y - at.y) < box.h / 2 + 0.15 * ppm)).length;
-      const cost = blocked * 50 + under * 8 + dist(at, fcuPt) / ppm;
-      if (!spot || cost < spot.cost) spot = { cost, at };
+      const base = blocked * 50 + under * 8 + dist(at, fcuPt) / ppm;
+      if (spot && base >= spot.cost) continue;
+      for (const rot of [0, 90, 180, 270]) {
+        const bend = strain(ctx.route(raConn, { ...ra, cx: at.x, cy: at.y, rot }, fcu).pts, raMm, ppm);
+        if (!spot || base + bend < spot.cost) spot = { cost: base + bend, at, rot };
+      }
     }
     ra.cx = spot.at.x;
     ra.cy = spot.at.y;
-    // Turn the grille box so its spigot faces an easy run back to the unit.
-    const turns = [0, 90, 180, 270].map((rot) => {
-      const to = { ...ra, rot };
-      const r = ctx.route({ size: raMm, from: { itemId: ra.id, portId: 'ra1' }, to: { itemId: fcu.id, portId: 'ra' } }, to, fcu);
-      return { rot, cost: r.cost };
-    });
-    ra.rot = turns.reduce((a, b) => (b.cost < a.cost - 1e-6 ? b : a)).rot;
+    ra.rot = spot.rot;
     items.push(ra);
   }
   if (unitLps / 1000 / ((Math.PI * 0.45 ** 2) / 4) > 5.5) notes.push('Return air is above 5.5 m/s in one 450 duct — consider a second return grille.');
@@ -395,34 +395,46 @@ export function buildLayout(rooms, opts) {
   };
 }
 
+// How bad a duct's shape is: bends tighter than its own diameter, and going the long way round.
+function strain(pts, size, ppm) {
+  const short = Math.max(0, 0.98 - minRadius(pts) / ((size / 1000) * ppm));
+  const len = routeLength(pts);
+  const detour = Math.max(0, len / (dist(pts[0], pts[pts.length - 1]) || 1) - 1.3);
+  return (short > 0.01 ? 4 + short * 25 : 0) + (detour > 0 ? (2 + detour * 6) * Math.min(1, len / ppm) : 0) + (len / ppm) * 0.6;
+}
+
 // With the final sizes known, shift and turn any branch fitting, reducer or zone motor whose duct would bend
-// tighter than its own diameter. Nothing else moves: not the unit, the plenum or an outlet.
+// tighter than its own diameter or loop. Nothing else moves: not the unit, the plenum or an outlet.
 function settle({ items, connections, fixed, ctx, ppm }) {
   const byId = new Map([...fixed, ...items].map((i) => [i.id, i]));
   const ducts = connections.filter((c) => c.type !== 'return');
   const reachOf = (i) => { const b = ctx.itemBox(i); return Math.max(b.w, b.h) / 2; };
-  const tightness = (c) => {
-    const r = ctx.route(c, byId.get(c.from.itemId), byId.get(c.to.itemId)).pts;
-    return { short: Math.max(0, 1 - minRadius(r) / ((c.size / 1000) * ppm)), len: routeLength(r) / ppm };
-  };
+  const strained = (c) => { const pts = ctx.route(c, byId.get(c.from.itemId), byId.get(c.to.itemId)).pts; return strain(pts, c.size, ppm); };
+  const plain = (c) => { const pts = ctx.route(c, byId.get(c.from.itemId), byId.get(c.to.itemId)).pts; return strain(pts, c.size, ppm) - (routeLength(pts) / ppm) * 0.6; };
   const movable = items.filter((i) => ['bto', 'zone', 'reducer'].includes(i.type));
-  const cost = (it, mine) => {
-    const bends = mine.reduce((n, c) => { const t = tightness(c); return n + (t.short > 0.04 ? 3 + t.short * 25 : 0) + t.len * 0.6; }, 0);
+  const clash = (it) => {
     const own = reachOf(it);
-    const clash = [...byId.values()].reduce((n, o) => (o === it ? n : n + Math.max(0, (own + reachOf(o)) * 0.75 - dist({ x: it.cx, y: it.cy }, { x: o.cx, y: o.cy })) / ppm), 0);
-    return bends + clash * 12;
+    return [...byId.values()].reduce((n, o) => (o === it ? n : n + Math.max(0, (own + reachOf(o)) * 0.8 - dist({ x: it.cx, y: it.cy }, { x: o.cx, y: o.cy })) / ppm), 0);
   };
-  for (let pass = 0; pass < 4; pass += 1) {
+  const score = (mine) => mine.reduce((n, c) => n + strained(c), 0);
+  for (let pass = 0; pass < 6; pass += 1) {
     let better = false;
     movable.forEach((it) => {
       const mine = ducts.filter((c) => c.from.itemId === it.id || c.to.itemId === it.id);
-      if (!mine.some((c) => tightness(c).short > 0.04)) return;
+      if (!mine.some((c) => plain(c) > 0)) return;
       const was = { cx: it.cx, cy: it.cy, rot: it.rot };
-      let best = { ...was, c: cost(it, mine) - 0.2 };
-      for (const m of [0, 0.3, 0.7, 1.2]) for (let a = 0; a < (m ? 8 : 1); a += 1) for (const turn of [0, -20, 20, -45, 45, -80, 80]) {
-        Object.assign(it, { cx: was.cx + Math.cos((a * Math.PI) / 4) * m * ppm, cy: was.cy + Math.sin((a * Math.PI) / 4) * m * ppm, rot: (((was.rot || 0) + turn) % 360 + 360) % 360 });
-        const c = cost(it, mine);
-        if (c < best.c) best = { cx: it.cx, cy: it.cy, rot: it.rot, c };
+      let best = { ...was, c: score(mine) + clash(it) * 12 - 0.15 };
+      const turns = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
+      for (const m of [0, 0.3, 0.7, 1.2, 2]) for (let a = 0; a < (m ? 8 : 1); a += 1) {
+        it.cx = was.cx + Math.cos((a * Math.PI) / 4) * m * ppm;
+        it.cy = was.cy + Math.sin((a * Math.PI) / 4) * m * ppm;
+        const hit = clash(it) * 12;
+        if (hit >= best.c) continue;
+        for (const turn of turns) {
+          it.rot = ((was.rot || 0) + turn) % 360;
+          const c = score(mine) + hit;
+          if (c < best.c) best = { cx: it.cx, cy: it.cy, rot: it.rot, c };
+        }
       }
       Object.assign(it, { cx: best.cx, cy: best.cy, rot: best.rot });
       if (best.cx !== was.cx || best.cy !== was.cy || best.rot !== was.rot) better = true;

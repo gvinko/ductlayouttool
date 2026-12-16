@@ -39,7 +39,7 @@ Still on `claude/commercial-release`. Not merged, not deployed, no visibility ch
 | Company | Built-in company, person, logo and pricing address removed. Company details dialog, PDF choices, company file in and out, carried in backups. |
 | Equipment | Costing-sheet lists replaced with makers' figures: 84 ducted and 22 split models. Gaps left blank. |
 | Auto Layout | Duct and fitting sizes always agree, using listed BTO sizes. 400 generated layouts checked while building; 80 stay in the test suite. |
-| Bends | The matched sizes first left 271 of 800 ducts too tight. A settle step brings that to 0 of 800. |
+| Bends | The matched sizes first left 271 of 800 supply ducts too tight, and one house had a looped duct. A settle step, and choosing the return grille's spot by its duct, bring tight bends and loops to 0 of 880 ducts. Routing is about 8 times faster, with the same curves (20,000 compared). |
 | Backup | Read back after saving; warns if too big to restore or a picture is missing. Clashing pictures no longer stop a restore. |
 | Offline | The saved start page was a redirected copy on Cloudflare, which browsers will not open. Reproduced in the test server and fixed. |
 | Access | Gate on every address, refuses by default. Sign-in pages and refusals are no longer hidden by the saved copy. |

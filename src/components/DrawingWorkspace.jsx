@@ -6979,7 +6979,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                 );
               })()}
               {(selected.type === 'bto' || selected.type === 'dbto') && (
-                <p className="text-[11px] text-muted-foreground">{`Sizes read inlet / straight-through / branch${selected.type === 'dbto' ? 'es' : ''}. Open ends show their size — the green IN arrow is the inlet (large end). The first ${selected.type === 'dbto' ? DBTO_STOCK.length : BTO_STOCK.length} sizes are from your costing sheet.`}</p>
+                <p className="text-[11px] text-muted-foreground">{`Sizes read inlet / straight-through / branch${selected.type === 'dbto' ? 'es' : ''}. Open ends show their size — the green IN arrow is the inlet (large end). The first ${selected.type === 'dbto' ? DBTO_STOCK.length : BTO_STOCK.length} sizes are ones suppliers list.`}</p>
               )}
               {selected.type === 'zonearea' && (
                 <label className="flex flex-col gap-1 text-xs">
