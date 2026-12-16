@@ -27,8 +27,7 @@ try {
   for(let i=0;i<20;i++){ drawing=await readDrawing(); if(drawing) break; await page.waitForTimeout(250); }
   assert.ok(drawing,'new BTO saved');
   assert.equal(drawing.items.find(i=>i.type==='bto').rot,180);
-  const symbol=page.getByRole('button',{name:'BTO',exact:true}).first().locator('svg');
-  assert.match(await symbol.getAttribute('class'),/text-blue-700/);
+  await page.getByRole('button',{name:'BTO',exact:true}).first().locator('img').waitFor(); // the parts library uses pictures
   console.log('PASS: new BTO uses 180 degrees and coloured catalogue icon; saved successfully');
   await page.reload();
   await page.getByRole('button',{name:/^Branch insertion synthetic test/}).click();
@@ -63,7 +62,7 @@ try {
   assert.ok(snapped.connections.every(c=>c.from.itemId==='fixture-zone'||c.to.itemId==='fixture-zone'));
   assert.equal(snapped.items.find(i=>i.id==='fixture-zone').spec.size, '10 / 10 / 10');
   assert.ok(snapped.connections.every(c=>c.size===250),'both duct halves keep their diameter');
-  assert.equal(await page.locator('[data-branch-fitting]').count(),3);
+  assert.equal(await page.locator('[data-branch-fitting],[data-fitting-plan=bto]').count(),3);
   const labels=await page.locator('svg text').allTextContents(); console.log('Drawing SVG labels:',labels.map(x=>x.trim()).filter(Boolean));
   assert.ok(labels.some(t=>/250/.test(t)), 'size annotations remain visible');
   console.log('PASS: actual zone drag split and saved the duct, retained trunk size and connected both BTO ports');

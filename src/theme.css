@@ -58,7 +58,7 @@
   --chart-2: #8C9BF2;
   --chart-3: #252C52;
   --chart-4: #7F8CE0;
-  --chart-5: #9ADFF2;
+  --chart-5: #B9C2F7;
 
   --sidebar:                    #171B2E;
   --sidebar-foreground:         #E6EEF5;
@@ -80,20 +80,20 @@
   --shadow-md: 0 4px 10px -2px rgb(0 0 0 / 0.40), 0 2px 4px -2px rgb(0 0 0 / 0.25);
   --shadow-lg: 0 16px 32px -8px rgb(0 0 0 / 0.50), 0 4px 8px -4px rgb(0 0 0 / 0.30);
 
-  --background:             #061320;
+  --background:             #0D0F1C;
   --foreground:             #E6EEF5;
-  --card:                   #0C1F31;
+  --card:                   #171A2C;
   --card-foreground:        #E6EEF5;
-  --popover:                #0C1F31;
+  --popover:                #171A2C;
   --popover-foreground:     #E6EEF5;
-  --primary:                #2E97FF;
+  --primary:                #6C7DEB;
   --primary-foreground:     #FFFFFF;
-  --secondary:              #12283C;
-  --secondary-foreground:   #CFE3F7;
-  --muted:                  #11263A;
+  --secondary:              #1E2238;
+  --secondary-foreground:   #D5DAF7;
+  --muted:                  #1B1F33;
   --muted-foreground:       #8EA3B7;
-  --accent:                 #0B3850;
-  --accent-foreground:      #BFF0FF;
+  --accent:                 #262C55;
+  --accent-foreground:      #D9DEFC;
   --destructive:            #F97066;
   --destructive-foreground: #FFFFFF;
   --border:                 rgb(255 255 255 / 0.10);
@@ -101,26 +101,26 @@
   --ring:                   #8C9BF2;
 
   --success:            #3CCB8F;
-  --success-foreground: #061320;
+  --success-foreground: #0D0F1C;
   --success-muted:      #0C2B22;
   --success-border:     #1F6B4E;
 
   --warning:            #FDB022;
-  --warning-foreground: #061320;
+  --warning-foreground: #0D0F1C;
   --warning-muted:      #2B1E08;
   --warning-border:     #7A4E0F;
 
-  --chart-1: #2E97FF;
+  --chart-1: #6C7DEB;
   --chart-2: #8C9BF2;
   --chart-3: #8EA3B7;
   --chart-4: #7F8CE0;
-  --chart-5: #9ADFF2;
+  --chart-5: #B9C2F7;
 
-  --sidebar:                    #040E18;
+  --sidebar:                    #090B15;
   --sidebar-foreground:         #E6EEF5;
   --sidebar-primary:            #8C9BF2;
-  --sidebar-primary-foreground: #061320;
-  --sidebar-accent:             #0C1F31;
+  --sidebar-primary-foreground: #0D0F1C;
+  --sidebar-accent:             #171A2C;
   --sidebar-accent-foreground:  #FFFFFF;
   --sidebar-border:             rgb(255 255 255 / 0.08);
   --sidebar-ring:               #8C9BF2;

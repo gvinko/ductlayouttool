@@ -36,7 +36,7 @@ try {
     return rows;
   });
   const original = await snapshot();
-  const fileInput = p.locator('input[accept=".zip,application/zip"]');
+  const fileInput = p.locator('input[accept=".zip,application/zip"]').first();
   const input = async (buffer) => fileInput.setInputFiles({name:'disposable.zip',mimeType:'application/zip',buffer});
   const fixture = async (entries, planKey) => {
     const zip = new JSZip();

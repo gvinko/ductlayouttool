@@ -4,23 +4,19 @@
 const LINE = '#64748b';
 const FILL = '#e5e9ef';
 
-export const CLEAN_TYPES = new Set(['bto', 'dbto', 'saplenum', 'raplenum', 'ductplate', 'zone', 'supply', 'return', 'reducer', 'cushion']);
+export const CLEAN_TYPES = new Set(['raplenum', 'ductplate', 'zone', 'supply', 'return', 'reducer', 'cushion']);
 
 export default function CleanSymbol({ type, spigots = 2, zoneColor }) {
   const common = { viewBox: '0 0 100 100', preserveAspectRatio: 'none', className: 'size-full overflow-visible', fill: 'none', 'aria-hidden': true };
   const nss = { vectorEffect: 'non-scaling-stroke' };
   switch (type) {
-    case 'bto':
-    case 'dbto':
     case 'reducer':
       // A fitting is a node on the run: small grey dot.
       return (
         <svg {...common} preserveAspectRatio="xMidYMid meet">
           <circle cx="50" cy="50" r="30" fill={FILL} stroke={LINE} strokeWidth="1.6" {...nss} />
-          {type === 'dbto' && <circle cx="50" cy="50" r="11" fill={LINE} />}
         </svg>
       );
-    case 'saplenum':
     case 'raplenum':
     case 'ductplate':
     case 'cushion': {

@@ -1,3 +1,4 @@
+import { flexRoute, minRadius, routeLength } from './flexRoute.js';
 // Automatic ducted layout scenarios.
 // Builds FCU (if needed) -> S/A plenum -> zone motors -> BTO chain -> outlets,
 // plus a return air grille, from rooms that have a heat load and a zone.
@@ -68,6 +69,12 @@ function outletSpots(room, n) {
     : { x: cx, y: room.y1 + (h * (i + 0.5)) / n }));
 }
 
+// Every order of a short list.
+function orders(list) {
+  if (list.length < 2) return [list];
+  return list.flatMap((x, i) => orders([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [x, ...rest]));
+}
+
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
@@ -127,7 +134,9 @@ export function buildLayout(rooms, opts) {
   const sa = ctx.portInfo(fcu, 'sa');
   const [dx, dy] = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] }[sa.dir] || [0, 1];
   // Zones side by side in the same order as the spigots, so ducts don't cross each other.
-  const across = (z) => z.rooms.reduce((n, r) => n + ((r.x1 + r.x2) / 2) * dy - ((r.y1 + r.y2) / 2) * dx, 0) / z.rooms.length;
+  // Bearing from the spigot face: 0 straight ahead, + one way, - the other, so rooms behind the unit use an outside spigot.
+  const centre = (z) => ({ x: z.rooms.reduce((n, r) => n + (r.x1 + r.x2) / 2, 0) / z.rooms.length, y: z.rooms.reduce((n, r) => n + (r.y1 + r.y2) / 2, 0) / z.rooms.length });
+  const across = (z) => { const c = centre(z); const vx = c.x - sa.x; const vy = c.y - sa.y; return Math.atan2(vx * dy - vy * dx, vx * dx + vy * dy); };
   zones.sort((a, b) => across(a) - across(b));
   zones.forEach((z, i) => perSpigot[Math.floor((i * spigots) / zones.length)].push(z));
   const maxSpigotLps = Math.max(...perSpigot.map((g) => g.reduce((n, z) => n + z.lps, 0)));
@@ -137,11 +146,37 @@ export function buildLayout(rooms, opts) {
   items.push(plenum);
   joins.push({ id: id(), a: { itemId: fcu.id, portId: 'sa' }, b: { itemId: plenum.id, portId: 'in' } });
 
-  // 4. Zone motors in a row past the plenum, then outlets in each room.
+  // 4. Zone motors: each goes where the duct from its spigot and the duct on to its rooms are short,
+  // easy curves, clear of the unit, the plenum and the other motors.
   const shared = zones.length > spigots;
-  const rowOut = pBox.uh / 2 + (shared ? 2.6 : 1.3) * ppm;
   const outDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
-  const zoneCount = zones.length;
+  const solid = [fcu, plenum].map((i) => ({ x: i.cx, y: i.cy, r: ctx.itemBox(i) }));
+  const inSolid = (p, pad) => solid.some((b) => Math.abs(p.x - b.x) < b.r.w / 2 + pad && Math.abs(p.y - b.y) < b.r.h / 2 + pad);
+  const placed = [];
+  const placeMotor = (z, spigot, size) => {
+    const c = centre(z);
+    const from = ctx.portInfo(plenum, spigot);
+    const radius = (size / 1000) * ppm;
+    const reach = shared ? [1.9, 2.5, 3.2, 4] : [1, 1.4, 1.9, 2.5, 3.2];
+    let best = null;
+    const face = Math.atan2(from.uy, from.ux);
+    for (const m of reach) for (let a = -100; a <= 100; a += 20) {
+      const at = { x: from.x + Math.cos(face + (a * Math.PI) / 180) * m * ppm, y: from.y + Math.sin(face + (a * Math.PI) / 180) * m * ppm };
+      if (inSolid(at, 0.35 * ppm) || placed.some((p) => dist(p, at) < 0.8 * ppm)) continue;
+      for (let deg = 0; deg < 360; deg += 30) {
+        const u = { x: Math.cos((deg * Math.PI) / 180), y: Math.sin((deg * Math.PI) / 180) };
+        const feed = flexRoute(from, { x: at.x - u.x * 0.15 * ppm, y: at.y - u.y * 0.15 * ppm, ux: -u.x, uy: -u.y }, [], radius);
+        const d = dist(at, c) || 1;
+        const turn = 1 - (u.x * (c.x - at.x) + u.y * (c.y - at.y)) / d; // 0 facing the rooms, 2 facing away
+        const hits = feed.filter((p, k) => k > 2 && inSolid(p, 0.1 * ppm)).length + [0.25, 0.5, 0.75].filter((t) => inSolid({ x: at.x + (c.x - at.x) * t, y: at.y + (c.y - at.y) * t }, 0.15 * ppm)).length;
+        const cost = routeLength(feed) / ppm + d / ppm + turn * 2.5 + Math.max(0, 1 - minRadius(feed) / radius) * 12 + hits * 4;
+        if (!best || cost < best.cost) best = { cost, at, deg };
+      }
+    }
+    const pick = best || { at: { x: from.x + dx * 1.5 * ppm, y: from.y + dy * 1.5 * ppm }, deg: outDeg };
+    placed.push(pick.at);
+    return { at: pick.at, rot: (pick.deg + 360) % 360 };
+  };
   let flexWorld = 0;
   const link = (fromItem, fromPort, toItem, toPort, size, type = 'flex') => {
     const a = ctx.portInfo(fromItem, fromPort);
@@ -151,16 +186,20 @@ export function buildLayout(rooms, opts) {
   };
 
   // A branch fitting on the way from `feed` to `next`, turned along the trunk with its branch toward `side`.
-  const placeBranch = (feed, side, next, size) => {
-    const f = ctx.portInfo(feed.item, feed.port);
+  const branchSpot = (f, side, next) => {
     const n = { x: next.cx, y: next.cy };
     const len = dist(f, n) || 1;
     const u = { x: (n.x - f.x) / len, y: (n.y - f.y) / len };
-    const t = ((side.cx - f.x) * u.x + (side.cy - f.y) * u.y) / len;
-    const along = Math.max(Math.min(0.9 * ppm, len * 0.5), Math.min(0.7, Math.max(0.2, t - 0.15)) * len);
+    const reach = (side.cx - f.x) * u.x + (side.cy - f.y) * u.y; // how far along the trunk the side outlet sits
+    const off = Math.abs(u.x * (side.cy - f.y) - u.y * (side.cx - f.x));
+    const along = Math.min(Math.max(reach - off, 0.9 * ppm), Math.max(len - 1.1 * ppm, len * 0.45)); // a 45 degree branch aims straight at it
     const right = u.x * (side.cy - f.y) - u.y * (side.cx - f.x) >= 0; // branch side of the trunk, sheet coordinates
-    const rot = (((Math.round((Math.atan2(u.y, u.x) * 1800) / Math.PI) / 10) % 360) + 360) % 360;
-    return ctx.newItem('bto', { size }, { x: f.x + u.x * along, y: f.y + u.y * along }, { rot, ...(right ? {} : { flipY: true }) });
+    return { at: { x: f.x + u.x * along, y: f.y + u.y * along }, u, right };
+  };
+  const placeBranch = (feed, side, next, size) => {
+    const b = branchSpot(ctx.portInfo(feed.item, feed.port), side, next);
+    const rot = (((Math.round((Math.atan2(b.u.y, b.u.x) * 1800) / Math.PI) / 10) % 360) + 360) % 360;
+    return ctx.newItem('bto', { size }, b.at, { rot, ...(b.right ? {} : { flipY: true }) });
   };
 
   const outletCap = option === 'economy' ? neckLps(300) : neckLps(250);
@@ -168,9 +207,9 @@ export function buildLayout(rooms, opts) {
   let outletCount = 0;
   const zoneMotors = [];
 
-  zones.forEach((z, zi) => {
-    const off = (zi - (zoneCount - 1) / 2) * 1.1 * ppm;
-    const motor = ctx.newItem('zone', { size: zoneSize(z.lps), cable: '12m', zone: z.name }, { x: plenum.cx + dx * rowOut + dy * off, y: plenum.cy + dy * rowOut - dx * off }, { rot: (outDeg + 360) % 360 });
+  zones.forEach((z) => {
+    const spot = placeMotor(z, `sa${perSpigot.findIndex((g) => g.includes(z)) + 1}`, ductMmFor(z.lps, 250));
+    const motor = ctx.newItem('zone', { size: zoneSize(z.lps), cable: '12m', zone: z.name }, spot.at, { rot: spot.rot });
     items.push(motor);
     zoneMotors.push({ zone: z, motor });
 
@@ -202,6 +241,28 @@ export function buildLayout(rooms, opts) {
     // Nearest outlet first along a chain of BTOs: branch to an outlet, run on to the next.
     const motorPt = { x: motor.cx, y: motor.cy };
     outlets.sort((a, b) => dist(motorPt, { x: a.item.cx, y: a.item.cy }) - dist(motorPt, { x: b.item.cx, y: b.item.cy }));
+    // Up to six outlets: try every order and keep the one with the least duct and the fewest hard turns.
+    if (outlets.length > 1 && outlets.length <= 6) {
+      const out = ctx.portInfo(motor, 'e');
+      const bend = (u, a, b) => { const l = dist(a, b) || 1; return l * (1 + 0.9 * (1 - (u.x * (b.x - a.x) + u.y * (b.y - a.y)) / l)); };
+      const cost = (list) => {
+        let at = { x: out.x, y: out.y };
+        let u = { x: out.ux, y: out.uy };
+        let sum = 0;
+        list.slice(0, -1).forEach((o, k) => {
+          const b = branchSpot(at, o.item, list[k + 1].item);
+          sum += bend(u, at, b.at);
+          const s45 = Math.SQRT1_2;
+          const lean = b.right ? { x: (b.u.x - b.u.y) * s45, y: (b.u.y + b.u.x) * s45 } : { x: (b.u.x + b.u.y) * s45, y: (b.u.y - b.u.x) * s45 };
+          sum += bend(lean, b.at, { x: o.item.cx, y: o.item.cy });
+          at = b.at;
+          u = b.u;
+        });
+        const last = list[list.length - 1].item;
+        return sum + bend(u, at, { x: last.cx, y: last.cy });
+      };
+      outlets.splice(0, outlets.length, ...orders(outlets).map((l) => ({ l, c: cost(l) })).reduce((a, b) => (b.c < a.c ? b : a)).l);
+    }
     let feed = { item: motor, port: 'e' };
     let remaining = outlets.reduce((n, o) => n + o.lps, 0);
     outlets.forEach((o, k) => {
@@ -257,8 +318,17 @@ export function buildLayout(rooms, opts) {
   const grille = raGrilleFor(unitLps, ctx.raGrilles);
   const keptRa = keep.find((i) => i.type === 'return');
   const ra = keptRa || ctx.newItem('return', { size: grille, box: 'None' }, { x: (raRoom.x1 + raRoom.x2) / 2, y: (raRoom.y1 + raRoom.y2) / 2 });
-  if (!keptRa) items.push(ra);
   const raMm = ductMmFor(unitLps, 350);
+  if (!keptRa) {
+    // Turn the grille box so its spigot faces an easy run back to the unit.
+    const turns = [0, 90, 180, 270].map((rot) => {
+      const to = { ...ra, rot };
+      const r = ctx.route({ size: raMm, from: { itemId: ra.id, portId: 'ra1' }, to: { itemId: fcu.id, portId: 'ra' } }, to, fcu);
+      return { rot, cost: r.cost };
+    });
+    ra.rot = turns.reduce((a, b) => (b.cost < a.cost - 1e-6 ? b : a)).rot;
+    items.push(ra);
+  }
   if (unitLps / 1000 / ((Math.PI * 0.45 ** 2) / 4) > 5.5) notes.push('Return air is above 5.5 m/s in one 450 duct — consider a second return grille.');
   link(ra, 'ra1', fcu, 'ra', raMm, 'return');
 

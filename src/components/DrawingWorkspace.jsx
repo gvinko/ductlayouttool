@@ -4211,6 +4211,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     portInfo: (item, portId) => portInfo(item, portId, ppm),
     itemBox: (item) => itemBox(item, ppm),
     neckMm: (item) => portSizeMm(item, 'n') || 250,
+    route: (conn, a, b) => flowRoute(conn, a, b, ppm),
     btoSizes: BTO_SIZES,
     raGrilles: RA_GRILLES,
   };
@@ -7359,6 +7360,9 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
               )}
               {!isFlow(selectedConn) && !isSheet(selectedConn) && (
                 <Button variant="outline" size="sm" onClick={() => smoothRuns([selectedConn.id])}><ApperIcon name="Route" size={14} />Smooth this duct</Button>
+              )}
+              {items.some((i) => SHAPED_TYPES.has(i.type) && !i.fitGeom) && (
+                <Button variant="outline" size="sm" onClick={() => { setItems((cur) => cur.map((i) => (SHAPED_TYPES.has(i.type) && !i.fitGeom && (i.type !== 'saplenum' || spigotCount(i.spec?.size, 2) <= 3) ? { ...i, fitGeom: FIT_GEOM, branchGeometry: 1, dims: undefined } : i))); markDirty(); }}><ApperIcon name="Wand2" size={14} />Use accurate shapes for all fittings</Button>
               )}
               {connections.some((c) => !c.flow && !isSheet(c) && !isService(c)) && (
                 <Button variant="outline" size="sm" onClick={() => smoothRuns()}><ApperIcon name="Route" size={14} />Smooth all flexible ducts</Button>

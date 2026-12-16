@@ -9,8 +9,8 @@ export const SHAPED_TYPES = new Set(['bto', 'dbto', 'saplenum']);
 // Parts that can be mirrored. Others carry lettering or sit on a duct run.
 export const FLIP_TYPES = new Set(['bto', 'dbto', 'saplenum', 'reducer']);
 
-const COLLAR = 50;
-const GAP = 20;
+export const COLLAR = 70;
+const GAP = 25;
 const RAD = Math.PI / 180;
 const num = (v, lo, hi, dflt) => {
   if (v == null || v === '') return dflt;
