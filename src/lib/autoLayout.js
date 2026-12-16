@@ -152,7 +152,9 @@ export function buildLayout(rooms, opts) {
   const outDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
   const solid = [fcu, plenum].map((i) => ({ x: i.cx, y: i.cy, r: ctx.itemBox(i) }));
   const inSolid = (p, pad) => solid.some((b) => Math.abs(p.x - b.x) < b.r.w / 2 + pad && Math.abs(p.y - b.y) < b.r.h / 2 + pad);
-  const placed = [];
+  // The return grille goes in the hall (or where the user put it): keep motors off it.
+  const hall = keep.find((i) => i.type === 'return') || rooms.find((r) => r.type === 'hall');
+  const placed = hall ? [hall.cx != null ? { x: hall.cx, y: hall.cy } : { x: (hall.x1 + hall.x2) / 2, y: (hall.y1 + hall.y2) / 2 }] : [];
   const placeMotor = (z, spigot, size) => {
     const c = centre(z);
     const from = ctx.portInfo(plenum, spigot);
@@ -162,7 +164,7 @@ export function buildLayout(rooms, opts) {
     const face = Math.atan2(from.uy, from.ux);
     for (const m of reach) for (let a = -100; a <= 100; a += 20) {
       const at = { x: from.x + Math.cos(face + (a * Math.PI) / 180) * m * ppm, y: from.y + Math.sin(face + (a * Math.PI) / 180) * m * ppm };
-      if (inSolid(at, 0.35 * ppm) || placed.some((p) => dist(p, at) < 0.8 * ppm)) continue;
+      if (inSolid(at, 0.35 * ppm) || placed.some((p, k) => dist(p, at) < (hall && k === 0 ? 1.1 : 0.8) * ppm)) continue;
       for (let deg = 0; deg < 360; deg += 30) {
         const u = { x: Math.cos((deg * Math.PI) / 180), y: Math.sin((deg * Math.PI) / 180) };
         const feed = flexRoute(from, { x: at.x - u.x * 0.15 * ppm, y: at.y - u.y * 0.15 * ppm, ux: -u.x, uy: -u.y }, [], radius);
