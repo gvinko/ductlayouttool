@@ -271,20 +271,10 @@ try {
   await tab(/^List/);
   const first = await flexRow();
   assert.equal(first.qty, 4, `four 4 m runs need four 6 m lengths, not three: ${JSON.stringify(first)}`);
-  assert.match(first.note, /over 4 run\(s\) \+ 0\.5 m each/);
-  const extra = page.getByLabel(/^Extra flex per run/);
-  assert.equal(await extra.inputValue(), '0.5');
-  await extra.fill('2.5');
-  await extra.press('Enter');
-  const more = await flexRow();
-  assert.ok(more.qty > 4 && /4 run\(s\) need joining/.test(more.note), JSON.stringify(more));
+  assert.match(first.note, /over 4 run\(s\)$/);
+  assert.equal(await page.getByLabel(/Extra flex/).count(), 0);
   await shot('11-flex-order');
-  assert.equal((await save()).flexExtra, 2.5);
-  await open();
-  await tab(/^List/);
-  assert.equal(await page.getByLabel(/^Extra flex per run/).inputValue(), '2.5');
-  assert.deepEqual(await flexRow(), more);
-  pass('flex is ordered run by run with an extra per run, which saves with the drawing');
+  pass('flex is ordered run by run: each run up to 6 m is one length');
 
   // Each curved duct's length on the list is the length of the curve on the plan, not the straight line or the square route.
   await load({ ...fixture, connections: fixture.connections.map((c) => (c.id === 'c3' ? { ...c, locks: [{ x: 650, y: 560 }] } : c)) });
@@ -308,7 +298,7 @@ try {
   assert.equal(await page.locator('aside tr', { hasText: 'PAIR COIL BLACK' }).locator('td').last().innerText(), '1');
   await page.getByRole('button', { name: /^Selection/ }).first().click();
   await page.getByLabel(/^Select drawing element/).selectOption('connection:p');
-  await page.locator('label', { hasText: /^Copper/ }).locator('select').selectOption('hard');
+  await page.getByLabel(/^Copper/).selectOption('hard');
   await shot('13-hard-drawn');
   assert.equal((await save()).connections[0].hardDrawn, true);
   await open();
@@ -317,12 +307,12 @@ try {
   assert.equal(await page.locator('aside tr', { hasText: 'PAIR COIL' }).count(), 0);
   pass('hard drawn copper is ordered as two tubes in 6 m lengths, height included');
 
-  // Two 7 m drains: one full length each, and both 1 m ends from a third.
+  // Two drains just over 6 m: two lengths each.
   const drainEnds = [0, 1].flatMap((i) => [{ id: `du${i}`, type: 'indoor', cx: 200, cy: 150 + i * 250, rot: 0, spec: {} }, { id: `dp${i}`, type: 'drainpoint', cx: 200 + 7 * PPM, cy: 150 + i * 250, rot: 0, spec: {} }]);
   await load({ ...base0, items: drainEnds, connections: [0, 1].map((i) => ({ id: `d${i}`, type: 'drain', from: { itemId: `du${i}`, portId: 'drain' }, to: { itemId: `dp${i}`, portId: 'w' } })) });
   await tab(/^List/);
   const drainRow = page.locator('aside tr', { hasText: 'Condensate drain pipe x 6m' });
-  assert.equal(await drainRow.locator('td').last().innerText(), '3', await drainRow.innerText());
+  assert.equal(await drainRow.locator('td').last().innerText(), '4', await drainRow.innerText());
   assert.match(await drainRow.innerText(), /over 2 run\(s\), drops not included · 2 run\(s\) need joining/);
   await shot('12-drain-order');
   pass('drain pipe is ordered in 6 m lengths');
