@@ -88,6 +88,12 @@ try {
   assert.equal(await round.count(),0);
   await page.getByRole('button',{name:'Save drawing',exact:true}).click();
 
+  // The pointer is still on Save, which holds a pop-up open: it must not sit over the buttons beside it.
+  await page.getByText('Drawing saved', { exact: true }).waitFor();
+  for (const name of ['Export PDF', 'DXF', 'Pick slip', 'Save drawing']) {
+    const clear = await page.getByRole('button', { name, exact: true }).evaluate((b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
+    assert.ok(clear, `${name} is not covered by a pop-up message`);
+  }
   const job = page.waitForEvent('download');
   await page.getByRole('button',{name:'DXF',exact:true}).click();
   const dxf = await job;

@@ -11,7 +11,7 @@ export default function App() {
     <ThemeProvider>
       <RouterProvider router={router} />
       <UpdateBanner />
-      <Toaster position="top-right" richColors closeButton duration={3000} />
+      <Toaster position="bottom-right" richColors closeButton duration={3000} />
     </ThemeProvider>
   );
 }

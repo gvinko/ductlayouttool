@@ -76,4 +76,6 @@ Started from `37671a8`. No new commits in either repository since 16 Dec; nothin
 
 The live app still has the old sum. Drawings opened here show the higher figure; a level that has not been opened and saved since keeps its old saved list in the whole-job total.
 
+**Pop-up messages blocked the main buttons.** "Drawing saved" opened over Export PDF, DXF, Pick slip and Save. The pointer was already there from pressing Save, which holds a pop-up open, so the buttons stayed blocked (over 19 seconds in the test). It made `repair-acceptance` fail on and off, on the old build too. All pop-ups now open bottom right, and the test checks the buttons stay clear. The live app has the same setting on `plans-web`.
+
 Also removed: a second, unused parts-list calculation that counted pipes and drains as flex.
