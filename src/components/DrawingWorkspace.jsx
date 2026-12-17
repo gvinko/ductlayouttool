@@ -9,7 +9,7 @@ import FittingPlan from '@/components/FittingPlan';
 import { FIT_GEOM, FLIP_TYPES, SHAPED_TYPES, fitAngles, fitSizes, fittingShape, flipOnSheet, flipPort, isShaped, matchDuctSizes, shapedPorts } from '@/lib/fittingGeometry';
 import { flatten, flexRoute, insertLock, midHandles, minRadius, nearestOnRoute, pruneLocks } from '@/lib/flexRoute';
 import { DEFAULT_DIVERSITY, assessCapacity, cleanDiversity } from '@/lib/unitSizing';
-import { lengthsByRun, rollsFor } from '@/lib/cutLengths';
+import { ductMetres, lengthsByRun, rollsFor } from '@/lib/cutLengths';
 import { pipeRun } from '@/lib/pipeRun';
 import { zoneAdequacy } from '@/lib/zoneAirflow';
 import { branchEnvelope, branchCutInSize } from '@/lib/branchFitting';
@@ -23,7 +23,7 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { sdk } from '@/services/sdk';
-import { PAIR_COILS, pairTubes, findUnit, unitCoil, unitGroups } from '@/lib/equipmentList';
+import { PAIR_COILS, PIPE_SIZES, pairTubes, findUnit, unitCoil, unitGroups } from '@/lib/equipmentList';
 import { BTO_STOCK, DBTO_STOCK } from '@/data/fittingSizes';
 import { unitDims } from '@/data/unitDims';
 import AutoLayoutDialog from '@/components/AutoLayoutDialog';
@@ -66,7 +66,7 @@ function cableFor(breaker) {
 const CABLE_ALLOW = 1.2; // +20% for rises, drops and routing
 const CABLE_TAILS = 3; // metres for terminations at each end
 const approxCable = (m) => Math.ceil(m * CABLE_ALLOW + CABLE_TAILS);
-const coilShort = (idx) => (idx == null ? 'Pipe' : PAIR_COILS[idx].split(' - ')[0].replace(/''/g, '"').replace(/ /g, ''));
+const coilShort = (idx) => (!PIPE_SIZES[idx] ? 'Pipe' : PIPE_SIZES[idx].split(' - ')[0].replace(/''/g, '"').replace(/ /g, ''));
 
 // pdf.js reads PDFs in a background worker. Hosts don't always serve the worker's
 // .mjs file with a JavaScript type, and an open tab can point at a file from an
@@ -2190,7 +2190,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const a = flow ? flow.a : portInfo(fromItem, conn.from.portId, ppm);
     const b = flow ? flow.b : portInfo(toItem, conn.to.portId, ppm);
     const pts = flow ? flow.pts : simplifyRoute(conn.bends?.length ? orthoRoute(a, conn.bends, b) : routePoints(a, b));
-    const metres = scale ? pathLength(pts) / ppm : null;
+    const metres = scale ? ductMetres(pathLength(pts) / ppm, !isService(conn) && !isSheet(conn) ? conn.dropM : 0) : null;
     const size = conn.size || getDuct(conn.type).defaultSize;
     const ends = [
       { tag: fromItem.id, mm: portSizeMm(fromItem, a.id) },
@@ -2425,6 +2425,8 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const RD = 'Refrigeration & drains';
     coils.forEach(({ m, n, runs: each, noRise }, k) => {
       if (k < 0) add(RD, 'Pair coil — size unknown (choose the indoor model or pick a coil on the run)', n);
+      else if (!PAIR_COILS[k]) add(RD, 'Field pipe ' + PIPE_SIZES[k] + ' (confirm stock or select hard drawn)', n,
+        { note: lengthsKnown ? fmtM(m) + ' m total, ' + n + ' runs. No roll quantity assumed.' : 'Set scale and confirm stock.' });
       else add(RD, `Soft Drawn Copper — ${PAIR_COILS[k]}`, lengthsKnown ? rollsFor(each, COIL_LENGTH_M) : n, { note: lengthsKnown ? `${fmtM(m)} m of pipe over ${n} run(s)${noRise ? ` · height not entered on ${noRise}, so not included` : ''}` : 'runs — set the scale for lengths' });
     });
     tubes.forEach(({ m, n, runs: each, noRise }, t) => {
@@ -2448,7 +2450,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     }
     [...bySize.entries()].sort((a, b) => a[0] - b[0]).forEach(([size, { count, metres, runs: each }]) => {
       const cut = lengthsByRun(each, FLEX_LENGTH_M);
-      if (lengthsKnown) add('Ductwork', `Flex duct R1.0 — ${sizeLabel(size)} x 6m`, cut.order, { swatch: sizeColor(size), note: `${fmtM(metres)} m drawn over ${count} run(s)${cut.joined ? ` · ${cut.joined} run(s) need joining` : ''}` });
+      if (lengthsKnown) add('Ductwork', `Flex duct R1.0 — ${sizeLabel(size)} x 6m`, cut.order, { swatch: sizeColor(size), note: `${fmtM(metres)} m incl. entered drops over ${count} run(s)${cut.joined ? ` · ${cut.joined} run(s) need joining` : ''}` });
       else add('Ductwork', `Flex duct — ${sizeLabel(size)}`, count, { swatch: sizeColor(size), note: 'runs — set the scale for lengths' });
     });
     takeoff2.lengths.forEach(({ m, runs: n }, label) => {
@@ -2685,7 +2687,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
 
   // Pair coil for a pipe run: manual pick, else from the indoor unit's model.
   function pipeCoil(conn) {
-    if (conn.coil != null && conn.coil !== 'auto') return { idx: Number(conn.coil), auto: false };
+    if (conn.coil != null && conn.coil !== 'auto') return { idx: PIPE_SIZES[Number(conn.coil)] ? Number(conn.coil) : null, auto: false };
     const unit = [conn.from.itemId, conn.to.itemId].map((id) => items.find((i) => i.id === id)).find((i) => i && (i.type === 'indoor' || i.type === 'splitindoor' || i.type === 'coilsection'));
     const idx = !unit ? undefined : unit.type === 'coilsection' ? actronPair(unit.spec?.model)?.pipe : unitCoil(unit.spec?.model, company.units);
     return { idx: idx ?? null, auto: true };
@@ -2906,7 +2908,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const keep = !curved && r.conn.bends?.length > 0;
     const bendsA = keep ? (fromAtStart ? r.pts.slice(1, i) : r.pts.slice(i + 1, -1).reverse()).map((q) => ({ x: q.x, y: q.y })) : [];
     const bendsB = keep ? (fromAtStart ? r.pts.slice(i + 1, -1) : r.pts.slice(1, i - 1).reverse()).map((q) => ({ x: q.x, y: q.y })) : [];
-    const first = { ...r.conn, id: crypto.randomUUID(), to: { itemId: zone.id, portId: up }, bends: bendsA.length ? bendsA : undefined, locks: curved ? lockSide(true) : undefined };
+    const first = { ...r.conn, dropM: undefined, id: crypto.randomUUID(), to: { itemId: zone.id, portId: up }, bends: bendsA.length ? bendsA : undefined, locks: curved ? lockSide(true) : undefined };
     const second = { ...r.conn, id: crypto.randomUUID(), from: { itemId: zone.id, portId: down }, bends: bendsB.length ? bendsB : undefined, locks: curved ? lockSide(false) : undefined };
     setItems((current) => current.map((it) => (it.id === zone.id ? placed : it)));
     setConnections((current) => current.flatMap((c) => (c.id === r.conn.id ? [first, second] : [c])));
@@ -7192,12 +7194,15 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                         <option value="coil">Pair coil (18 m rolls)</option>
                         <option value="hard">Hard drawn (6 m lengths)</option>
                       </select>
+                      {!selectedConn.hardDrawn && pipeCoil(selectedConn).idx >= PAIR_COILS.length && (
+                        <span>Field size outside listed rolls. Confirm stock or select hard drawn.</span>
+                      )}
                     </label>
                     <label className="flex flex-col gap-1 text-xs">
                       <span className="text-muted-foreground">Pipe size</span>
                       <select value={selectedConn.coil ?? 'auto'} onChange={(event) => updateSelectedConnection({ coil: event.target.value === 'auto' ? undefined : Number(event.target.value) })} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
                         <option value="auto">{auto != null ? `Auto from unit: ${coilShort(auto)}` : 'Auto (choose the indoor model first)'}</option>
-                        {PAIR_COILS.map((c, i) => <option key={c} value={i}>{selectedConn.hardDrawn ? c.split(' - ')[0] : c}</option>)}
+                        {PIPE_SIZES.map((c, i) => <option key={c} value={i}>{selectedConn.hardDrawn ? c.split(' - ')[0] : PAIR_COILS[i] || c + ' (confirm stock)'}</option>)}
                       </select>
                     </label>
                     <label className="flex flex-col gap-1 text-xs">
@@ -7324,6 +7329,12 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                 {`${tags[selectedConn.from.itemId]} → ${tags[selectedConn.to.itemId]}`}
                 {selectedRun?.metres != null ? ` · ${fmtM(selectedRun.metres)} m` : ''}
               </div>
+              {!isService(selectedConn) && !isSheet(selectedConn) && (
+                <label className="block text-xs">Total vertical drops and rises (m)
+                  <Input type="number" min="0" step="0.1" inputMode="decimal" placeholder="0" value={selectedConn.dropM ?? ''}
+                    onChange={e => updateSelectedConnection({ dropM: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) })} />
+                </label>
+              )}
               {selectedRun?.ends?.length > 0 && (
                 selectedRun.mismatch.length ? (
                   <div className="rounded-md border border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200 p-2 text-xs space-y-2">

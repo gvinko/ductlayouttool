@@ -1,5 +1,10 @@
 // How many stock lengths to order for a set of separate runs. Never total metres / stock length: runs are
 // separate pieces, so that under-orders.
+export function ductMetres(planMetres, dropM) {
+  const extra = Number(dropM);
+  return planMetres + (Number.isFinite(extra) && extra > 0 ? extra : 0);
+}
+
 const EPS = 1e-6;
 
 // 6 m flex, drain and hard drawn copper, the owner's rule: every run counts on its own. Up to one length is 1,

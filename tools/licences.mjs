@@ -2,6 +2,7 @@
 // free for commercial use. Writes <dist>/third-party-licences.txt. Usage: node tools/licences.mjs dist
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const ALLOWED = new Set(['MIT', 'ISC', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'CC0-1.0', 'Unlicense', 'BlueOak-1.0.0', 'Zlib', 'Python-2.0']);
 
@@ -34,7 +35,7 @@ export function shipped(root) {
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const list = shipped(process.cwd());
   const bad = list.filter((p) => !permitted(p.licence));
   const out = process.argv[2];

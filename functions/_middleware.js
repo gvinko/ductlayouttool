@@ -4,7 +4,7 @@
 //
 // Set in the Pages project (Settings > Variables), for Production and Preview:
 //   ACCESS_TEAM_DOMAIN  e.g. https://your-team.cloudflareaccess.com
-//   ACCESS_AUD          the Access application audience tag; several may be listed with commas
+//   ACCESS_AUD          main audience tag, then preview audience tag, comma separated
 // With either missing, nobody gets in. Only a public release should set BETA_ACCESS=public.
 // Cloudflare may not apply public/_headers to pages that pass through a function, so the safety headers are
 // set here too. test/betaGate.test.mjs fails if the two ever differ.
@@ -36,7 +36,7 @@ async function keyFor(team, kid, now, fetcher) {
 export async function verifyAccess(request, env, now = Date.now(), fetcher = (u) => fetch(u)) {
   try {
     const team = String(env.ACCESS_TEAM_DOMAIN || '').replace(/\/+$/, '');
-    const audiences = String(env.ACCESS_AUD || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const audiences = String(env.ACCESS_AUD || '').split(',').map((s) => s.trim());
     if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(team) || !audiences.length) return null;
     const token = request.headers.get('cf-access-jwt-assertion');
     const parts = token ? token.split('.') : [];
@@ -44,7 +44,10 @@ export async function verifyAccess(request, env, now = Date.now(), fetcher = (u)
     const head = json(parts[0]);
     const claims = json(parts[1]);
     if (head.alg !== 'RS256' || typeof head.kid !== 'string') return null;
-    if (claims.iss !== team || ![claims.aud].flat().some((a) => audiences.includes(a))) return null;
+    // The existing beta configuration lists main first and previews second.
+    const preview = new URL(request.url).hostname.endsWith('.ductplanner-beta.pages.dev');
+    const expected = audiences[preview ? 1 : 0];
+    if (!expected || claims.iss !== team || ![claims.aud].flat().includes(expected)) return null;
     const secs = now / 1000;
     if (!(claims.exp > secs) || (claims.nbf && claims.nbf > secs + 60)) return null;
     if (typeof claims.email !== 'string' || !claims.email.includes('@')) return null; // people only, no service tokens

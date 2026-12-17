@@ -182,7 +182,9 @@ export async function autoBackupIfDue() {
 export async function restoreBackup(file) {
   const entries = await inspectBackupArchive(file);
   const JSZip = await loadZip();
-  const z = await JSZip.loadAsync(await file.arrayBuffer());
+  const bytes = await file.arrayBuffer();
+  const archiveId = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
+  const z = await JSZip.loadAsync(bytes);
   if (Object.keys(z.files).some((name) => !entries.has(name))) throw new Error('Invalid backup archive entries.');
   const manifestFile = await readBackupEntry(z.file('backup.json'), entries.get('backup.json'));
   const manifest = JSON.parse(await manifestFile.text());
@@ -207,7 +209,7 @@ export async function restoreBackup(file) {
   }
   let summary;
   await db.transaction('rw', db.projects, db.plan_pages, db.files, async () => {
-    const planned = planRestore(manifest, { projects: await db.projects.toArray(), pages: await db.plan_pages.toArray() });
+    const planned = planRestore(manifest, { projects: await db.projects.toArray(), pages: await db.plan_pages.toArray() }, archiveId);
     summary = planned.summary;
     // Pictures already here are left alone. A different picture under the same key comes in under a new one,
     // so neither drawing ends up with the wrong plan behind it.

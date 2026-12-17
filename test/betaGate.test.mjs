@@ -23,7 +23,10 @@ const who = (jwt, e = env) => verifyAccess(req(jwt), e, NOW, certs);
 
 test('a genuine Access sign-in is let in, on the main or the preview application', async () => {
   assert.equal(await who(token()), 'tester@example.com');
-  assert.equal(await who(token({ aud: ['aud-previews'] })), 'tester@example.com');
+  const preview = 'https://test.ductplanner-beta.pages.dev/';
+  assert.equal(await who(token({ aud: ['aud-previews'] })), null);
+  assert.equal(await verifyAccess(req(token(), preview), env, NOW, certs), null);
+  assert.equal(await verifyAccess(req(token({ aud: ['aud-previews'] }), preview), env, NOW, certs), 'tester@example.com');
 });
 
 test('everything else is refused', async () => {

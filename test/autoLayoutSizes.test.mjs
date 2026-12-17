@@ -66,6 +66,8 @@ function verify(rooms, opts) {
   const o = buildLayout(rooms, { ppm: PPM, ctx, ...opts });
   assert.ok(!o.error, o.error);
   const by = new Map([...(opts.keep || []), ...(opts.fcu ? [opts.fcu] : []), ...o.items].map((i) => [i.id, i]));
+  const metres = o.connections.reduce((n, c) => n + routeLength(ctx.route(c, by.get(c.from.itemId), by.get(c.to.itemId)).pts) / PPM, 0);
+  assert.equal(o.summary.flexM, Math.ceil(metres));
   o.connections.forEach((c) => {
     assert.ok(c.size > 0, 'every duct has a size');
     [c.from, c.to].forEach((e) => {

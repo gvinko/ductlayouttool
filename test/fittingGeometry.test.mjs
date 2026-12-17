@@ -86,3 +86,16 @@ test('a custom fitting takes the sizes of the ducts on it and leaves the ducts a
   assert.deepEqual(fitSizes(next), { w: 300, e: 350, s: 225 });
   assert.deepEqual(ducts, before);
 });
+
+test('one outlet remains centred and custom flanges and outlet angles survive saving', () => {
+  for (const n of [1,2,3]) {
+    const p = JSON.parse(JSON.stringify(part('saplenum', n + ' x 14" (350mm)', { fit: { flange: 1750, angP: 30 } })));
+    const s = fittingShape(p);
+    assert.ok(simple(s.outline));
+    assert.ok(s.w >= 1750);
+    const supply = shapedPorts(p).filter(e => e.air);
+    assert.equal(supply.length, n);
+    if (n === 1) assert.equal(port(p,'sa1').x, s.w / 2);
+    assert.deepEqual(supply.map(e=>Math.round(e.ang)), n===1 ? [90] : n===2 ? [120,60] : [120,90,60]);
+  }
+});

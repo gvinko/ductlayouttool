@@ -82,7 +82,7 @@ export const DUCTED_RANGES = [
     brand: 'ActronAir', range: 'Advance B (3 phase, R32)', source: 'https://docs.actronair.com.au/wp-content/uploads/0525-137-ICG-OD-Advance-B-R-32.pdf', read: READ,
     units: [
       ...[['13', 13], ['15', 14.8], ['17', 17]].map(([m, k]) => u(`EVV${m}BS`, k, { outdoor: `CRV${m}BT`, pipe: XL, maxLen: 60, maxRise: 20 })),
-      u('EVV19BS', 19, { outdoor: 'CRV19BT', maxLen: 50, maxRise: 20 }), // the manual is unclear on this one's gas pipe
+      u('EVV19BS', 19, { outdoor: 'CRV19BT', pipe: ['3/8', '7/8'], maxLen: 50, maxRise: 20 }),
       ...[['22', 22], ['25', 25]].map(([m, k]) => u(`EVV${m}BS`, k, { outdoor: `CRV${m}BT`, pipe: XXL, maxLen: 60, maxRise: 20 })),
     ],
   },

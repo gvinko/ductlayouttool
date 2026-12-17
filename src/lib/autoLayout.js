@@ -158,11 +158,7 @@ export function buildLayout(rooms, opts) {
     placed.push(pick.at);
     return { at: pick.at, rot: (pick.deg + 360) % 360 };
   };
-  let flexWorld = 0;
   const link = (fromItem, fromPort, toItem, toPort, size, type = 'flex') => {
-    const a = ctx.portInfo(fromItem, fromPort);
-    const b = ctx.portInfo(toItem, toPort);
-    flexWorld += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
     const conn = { id: id(), type, size, flow: true, from: { itemId: fromItem.id, portId: fromPort }, to: { itemId: toItem.id, portId: toPort }, auto: true };
     connections.push(conn);
     return conn;
@@ -372,7 +368,12 @@ export function buildLayout(rooms, opts) {
   if (unitLps / 1000 / ((Math.PI * 0.45 ** 2) / 4) > 5.5) notes.push('Return air is above 5.5 m/s in one 450 duct — consider a second return grille.');
   link(ra, 'ra1', fcu, 'ra', raMm, 'return');
 
-  const flexM = Math.ceil((flexWorld / ppm) * 1.15);
+  // Use final ports and sizes, including the return. Stock rounding belongs to the takeoff.
+  const finalItems = new Map([...keep, ...items, fcu].map(i => [i.id, i]));
+  const flexWorld = connections.reduce((total, c) => total + routeLength(
+    ctx.route(c, finalItems.get(c.from.itemId), finalItems.get(c.to.itemId)).pts
+  ), 0);
+  const flexM = Math.ceil(flexWorld / ppm);
   notes.push('Add the zone controller and sensors, then check outlet positions against lights and trusses.');
   return {
     items,

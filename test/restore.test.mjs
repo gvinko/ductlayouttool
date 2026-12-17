@@ -92,3 +92,18 @@ test('equal timestamps with different drawings are not silently skipped', () => 
   );
   assert.equal(p.summary.copied, 1);
 });
+
+test('reimport after a collision skips the remapped job and links a string parent once', () => {
+  for (const created of [T1, T2, undefined]) {
+    const local = {projects: [job(1,'Same',created,T2)], pages:[lvl(1,1,T2,'live')]};
+    const backup = {projects:[job(1,'Same',created === T2 ? T1 : created, created ? T1 : T3)], pages:[lvl(1,'1',created ? T1 : T3)]};
+    const plan = planRestore(backup,local,'abc');
+    assert.equal(plan.pages.length,1);
+    assert.notEqual(plan.projects[0].Id,1);
+    assert.equal(plan.pages[0].projectId_c,plan.projects[0].Id);
+    local.projects.push(...plan.projects);
+    local.pages.push(...plan.pages);
+    assert.equal(planRestore(backup,local,'abc').summary.skipped,1);
+    assert.equal(local.pages[0].drawingJson_c,'live');
+  }
+});

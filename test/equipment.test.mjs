@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DUCTED_RANGES, SPLIT_RANGES } from '../src/data/equipment.js';
-import { PAIR_COILS, cleanOwnUnits, findUnit, unitCoil, unitGroups, unitName } from '../src/lib/equipmentList.js';
+import { PAIR_COILS, PIPE_SIZES, pairTubes, cleanOwnUnits, findUnit, unitCoil, unitGroups, unitName } from '../src/lib/equipmentList.js';
 import { unitDims } from '../src/data/unitDims.js';
 
 const coil = (name, own) => { const i = unitCoil(name, own); return i == null ? null : PAIR_COILS[i].split(' - ')[0]; };
@@ -26,8 +26,16 @@ test('pipe sizes follow the manufacturer, for new names and for names in older d
   assert.equal(coil('Actron Advance CRV15BT / EVV15BS - 14.6kW (3Ph)'), "3/8'' x 3/4''");
 });
 
+test('Advance B field pipe outside the roll list does not invent a roll product', () => {
+  for (const [n, liquid] of [[19, '3/8'], [22, '1/2'], [25, '1/2']]) {
+    const i = unitCoil('ActronAir EVV' + n + 'BS / CRV' + n + 'BT');
+    assert.ok(PIPE_SIZES[i]);
+    assert.equal(PAIR_COILS[i], undefined);
+    assert.deepEqual(pairTubes(i), [liquid + "''", "7/8''"]);
+  }
+});
+
 test('unknown or unclear pipe sizes come back empty, so the app asks', () => {
-  assert.equal(unitCoil('ActronAir EVV19BS / CRV19BT 19kW'), null);
   assert.equal(unitCoil('Daikin FDYAN125AV1 / RZA125C2V1 12.5kW'), null);
   assert.equal(unitCoil('Choose a model'), null);
   assert.equal(findUnit('FDYAN125AV1'), null, 'two outdoor units suit it');

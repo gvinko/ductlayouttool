@@ -32,10 +32,7 @@ self.addEventListener('fetch', event => {
   if (event.request.mode === 'navigate') {
     event.respondWith((async () => {
       try {
-        const response = await fetch(event.request);
-        if (response.ok) return response;
-        // Sign-in pages and refusals must reach the person. The saved copy is for no signal, not for no access.
-        if (response.type === 'opaqueredirect' || response.redirected || response.status === 401 || response.status === 403) return response;
+        return await fetch(event.request);
       } catch { /* disconnected */ }
       return (await caches.open(cacheName)).match('/index.html');
     })());
