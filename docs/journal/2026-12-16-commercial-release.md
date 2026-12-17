@@ -59,3 +59,21 @@ Checked 16 Dec. No new commits since 14 Dec; its two latest DuctPlanner branches
 - Fitting bodies have not been checked against a maker's dimension drawing. Two suppliers' pages give collar sizes only.
 - Git history in both repositories still holds the removed company details and lists.
 - The manual checklist has not been run by a person.
+
+---
+
+# Independent re-check, 17 December 2026
+
+Started from `37671a8`. No new commits in either repository since 16 Dec; nothing on `plans-web` main or Codex's release branch is missing here.
+
+| Check | Result |
+| --- | --- |
+| Existing tests on the CI build of `37671a8` | 131 unit tests and all 7 browser suites pass |
+| Auto Layout on houses it had not been tried on (L, U, no hall, long and narrow, nine zones, one room, very mixed room sizes; unit at 0, 90, 37 degrees) | 56 of 56 layouts: every room has an outlet, every outlet is fed, no tight bends, no loops. 48 of them are now a permanent test |
+| Flex order quantity | **Wrong, now fixed.** See below |
+
+**Flex and pair coil were under-ordered.** The list added up all metres and divided by the stock length. Four 4 m runs came out as three 6 m lengths, though each length yields one run. Drops and collars were not allowed for either, and smooth routes measure shorter than the old square ones. Now each run is cut whole (`src/lib/cutLengths.js`), with an extra per flex run that the designer sets (0.5 m to start: a starting value, not a standard). Pair coil uses the same rule without an extra, and the note says when a height has not been entered.
+
+The live app still has the old sum. Drawings opened here show the higher figure; a level that has not been opened and saved since keeps its old saved list in the whole-job total.
+
+Also removed: a second, unused parts-list calculation that counted pipes and drains as flex.

@@ -264,6 +264,28 @@ try {
   assert.deepEqual([d.connections[0].riseM, d.connections[0].maxLen, d.connections[0].maxRise], [4, 60, 3]);
   pass('pipe runs add the height, and height is checked separately from length');
 
+  // ---- Ordering flexible duct and pipe ----
+  const flexRow = async () => { const r = page.locator('aside tr', { hasText: 'Flex duct R1.0' }).first(); return { qty: Number(await r.locator('td').last().innerText()), note: await r.locator('td').first().innerText() }; };
+  const pairs = [0, 1, 2, 3].map((i) => ({ a: { id: `z${i}`, type: 'zone', cx: 200, cy: 120 + i * 100, rot: 0, spec: {} }, b: { id: `y${i}`, type: 'zone', cx: 200 + 4.35 * PPM, cy: 120 + i * 100, rot: 0, spec: {} } }));
+  await load({ ...base0, items: pairs.flatMap((p) => [p.a, p.b]), connections: pairs.map((p, i) => ({ id: `f${i}`, type: 'supply', size: 250, flow: true, from: { itemId: p.a.id, portId: 'e' }, to: { itemId: p.b.id, portId: 'w' } })) });
+  await tab(/^List/);
+  const first = await flexRow();
+  assert.equal(first.qty, 4, `four 4 m runs need four 6 m lengths, not three: ${JSON.stringify(first)}`);
+  assert.match(first.note, /over 4 run\(s\) \+ 0\.5 m each/);
+  const extra = page.getByLabel(/^Extra flex per run/);
+  assert.equal(await extra.inputValue(), '0.5');
+  await extra.fill('2.5');
+  await extra.press('Enter');
+  const more = await flexRow();
+  assert.ok(more.qty > 4 && /4 run\(s\) need joining/.test(more.note), JSON.stringify(more));
+  await shot('11-flex-order');
+  assert.equal((await save()).flexExtra, 2.5);
+  await open();
+  await tab(/^List/);
+  assert.equal(await page.getByLabel(/^Extra flex per run/).inputValue(), '2.5');
+  assert.deepEqual(await flexRow(), more);
+  pass('flex is ordered run by run with an extra per run, which saves with the drawing');
+
   assert.deepEqual(errors, []);
   pass('no application errors');
   console.log(`ALL ${passed} ACCEPTANCE CHECKS PASSED`);

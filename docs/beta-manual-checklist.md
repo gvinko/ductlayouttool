@@ -20,7 +20,7 @@ Do it on the beta address, on the tablet or phone you use on site and on a compu
 - [ ] Move two outlets, run it again: they stay
 - [ ] Change a duct size by hand: airflow figures do not change
 - [ ] Flip and rotate a BTO: the ducts stay joined
-- [ ] **Read the parts list against the drawing. Check flex lengths before ordering: a smoothed curve measures shorter than a squared-off run**
+- [ ] **Read the parts list against the drawing. Set "Extra flex per run" to what you normally allow, then compare the 6 m lengths with what you would order for that job**
 - [ ] **Pick your usual unit and check the pipe size against its manual. Where it says "size unknown", pick it on the run**
 - [ ] Switch Clean and CAD: same parts, same sizes
 

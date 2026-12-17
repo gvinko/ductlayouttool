@@ -9,6 +9,7 @@ import FittingPlan from '@/components/FittingPlan';
 import { FIT_GEOM, FLIP_TYPES, SHAPED_TYPES, fitAngles, fitSizes, fittingShape, flipOnSheet, flipPort, isShaped, matchDuctSizes, shapedPorts } from '@/lib/fittingGeometry';
 import { flatten, flexRoute, insertLock, midHandles, minRadius, nearestOnRoute, pruneLocks } from '@/lib/flexRoute';
 import { DEFAULT_DIVERSITY, assessCapacity, cleanDiversity } from '@/lib/unitSizing';
+import { DEFAULT_FLEX_EXTRA, MAX_FLEX_EXTRA, cleanFlexExtra, cutLengths } from '@/lib/cutLengths';
 import { pipeRun } from '@/lib/pipeRun';
 import { zoneAdequacy } from '@/lib/zoneAirflow';
 import { branchEnvelope, branchCutInSize } from '@/lib/branchFitting';
@@ -618,6 +619,7 @@ const SIZES = [
   { mm: 450, label: '18" (450mm)' },
 ];
 const FLEX_LENGTH_M = 6;
+const COIL_LENGTH_M = 18;
 
 // Each duct size gets its own colour so runs are easy to tell apart on the plan.
 const SIZE_COLORS = { 150: '#14b8a6', 200: '#0ea5e9', 250: '#22c55e', 300: '#eab308', 350: '#f97316', 400: '#a855f7', 450: '#ec4899', 500: '#64748b', 600: '#78716c' };
@@ -1827,6 +1829,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   // Heat load climate for this drawing, and the auto duct layout preview.
   const [climate, setClimate] = useState(DEFAULT_CLIMATE);
   const [diversity, setDiversity] = useState(DEFAULT_DIVERSITY); // share of the summed room peaks that happens at once
+  const [flexExtra, setFlexExtra] = useState(DEFAULT_FLEX_EXTRA); // metres added to each flex run when ordering
   const [autoOpen, setAutoOpen] = useState(false);
   const [autoPreview, setAutoPreview] = useState(null); // { options: [...], index }
   const restoringRef = useRef(false);
@@ -1905,7 +1908,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   useEffect(() => { if (selectedId || selectedConnId) setRightTab('selection'); }, [selectedId, selectedConnId]);
 
   // Drafts carry the complete drawing and the durable attachment references.
-  draftSnapshotRef.current = { payload: JSON.stringify({ items, connections, joins, scale, sheet, planAngle, showLabels, showFab, textStyle, layout, pickEdit, sketch, climate, diversity }), planFiles: sdk.storage.toUpdateFormat(planFile), photos: sdk.storage.toUpdateFormat(photos) };
+  draftSnapshotRef.current = { payload: JSON.stringify({ items, connections, joins, scale, sheet, planAngle, showLabels, showFab, textStyle, layout, pickEdit, sketch, climate, diversity, flexExtra }), planFiles: sdk.storage.toUpdateFormat(planFile), photos: sdk.storage.toUpdateFormat(photos) };
   function writeDraft() {
     if (dragRef.current || rotateCleanupRef.current) return false;
     try {
@@ -2092,6 +2095,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         setPickEdit(saved.pickEdit || null);
         setClimate(saved.climate && CLIMATES[saved.climate] ? saved.climate : DEFAULT_CLIMATE);
         setDiversity(cleanDiversity(saved.diversity));
+        setFlexExtra(cleanFlexExtra(saved.flexExtra));
         // planFile_c (a real Files field) is the source of truth; an old drawing's inline
         // base64 background is shown as a last resort but won't be re-saved as such.
         setBackground(stored[0]?.url || saved.background || '');
@@ -2230,38 +2234,6 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     return out;
   }, [items, sketch, ppm]);
 
-  const takeoff = useMemo(() => {
-    const lines = new Map();
-    const add = (name, qty = 1) => lines.set(name, (lines.get(name) || 0) + qty);
-    items.forEach((item) => {
-      const tool = getTool(item.type);
-      if (EAR[item.type]) { earLines(item.type, item.spec || {}).forEach((l) => add(l.name, l.qty)); return; }
-      if (!tool.specs?.length) { add(tool.sheet || tool.label); return; }
-      const fan = fanLine(item, tool);
-      if (fan) add(fan);
-      tool.specs.forEach((field, i) => {
-        if (field.noTakeoff || (fan && i === 0)) return;
-        const v = (field.key === 'size' && customFitText(item)) || getSpec(item, field);
-        if (v === 'None' || v === CHOOSE_MODEL) return;
-        add(field.sheet ? `${field.sheet} — ${v}` : v);
-      });
-    });
-    const rows = [...lines.entries()].map(([name, qty]) => ({ name, qty: String(qty) }));
-    const bySize = new Map();
-    runs.forEach(({ conn, metres }) => {
-      const size = conn.size || getDuct(conn.type).defaultSize;
-      const cur = bySize.get(size) || { count: 0, metres: 0 };
-      cur.count += 1;
-      cur.metres += metres || 0;
-      bySize.set(size, cur);
-    });
-    [...bySize.entries()].sort((a, b) => a[0] - b[0]).forEach(([size, { count, metres }]) => {
-      if (scale) rows.push({ name: `Flex duct R1.0 — ${sizeLabel(size)} x 6m (${fmtM(metres)} m drawn)`, qty: String(Math.max(1, Math.ceil(metres / FLEX_LENGTH_M))) });
-      else rows.push({ name: `Duct runs — ${sizeLabel(size)} (set scale for lengths)`, qty: String(count) });
-    });
-    return rows;
-  }, [items, runs, scale]);
-
   // Takeoff totals: lengths measured and symbols counted over the plan, by what they are.
   const takeoff2 = useMemo(() => {
     const lengths = new Map();
@@ -2372,10 +2344,12 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       }
       if (conn.type === 'pipe') {
         const k = pipeCoil(conn).idx ?? -1;
-        const c = coils.get(k) || { m: 0, n: 0 };
+        const c = coils.get(k) || { m: 0, n: 0, runs: [], noRise: 0 };
         const rise = Number(conn.riseM) > 0 ? Number(conn.riseM) : 0;
         c.m += (metres || 0) + rise;
         c.n += 1;
+        c.runs.push((metres || 0) + rise);
+        if (conn.riseM == null || conn.riseM === '') c.noRise += 1;
         coils.set(k, c);
         if (conn.trunking && conn.trunking !== 'None' && (Number(conn.trunkM) > 0 || metres > 0)) trunks.set(conn.trunking, (trunks.get(conn.trunking) || 0) + (Number(conn.trunkM) || (metres || 0) + rise));
         if (conn.topUp && Number(conn.topUpKg) > 0) topUpKg += Number(conn.topUpKg);
@@ -2406,9 +2380,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         return;
       }
       const size = conn.size || getDuct(conn.type).defaultSize;
-      const cur = bySize.get(size) || { count: 0, metres: 0 };
+      const cur = bySize.get(size) || { count: 0, metres: 0, runs: [] };
       cur.count += 1;
       cur.metres += metres || 0;
+      cur.runs.push(metres || 0);
       bySize.set(size, cur);
     });
     const ctxNow = { sketch, items, ppm };
@@ -2445,9 +2420,9 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       else add('Ductwork', nm, count, { swatch: '#94a3b8', note: 'runs — set the scale for lengths' });
     });
     const RD = 'Refrigeration & drains';
-    coils.forEach(({ m, n }, k) => {
+    coils.forEach(({ m, n, runs: each, noRise }, k) => {
       if (k < 0) add(RD, 'Pair coil — size unknown (choose the indoor model or pick a coil on the run)', n);
-      else add(RD, `Soft Drawn Copper — ${PAIR_COILS[k]}`, lengthsKnown ? Math.max(1, Math.ceil(m / 18)) : n, { note: lengthsKnown ? `${fmtM(m)} m of pipe run` : 'runs — set the scale for lengths' });
+      else add(RD, `Soft Drawn Copper — ${PAIR_COILS[k]}`, lengthsKnown ? cutLengths(each, COIL_LENGTH_M).order : n, { note: lengthsKnown ? `${fmtM(m)} m of pipe over ${n} run(s)${noRise ? ` · height not entered on ${noRise}, so not included` : ''}` : 'runs — set the scale for lengths' });
     });
     trunks.forEach((m, colour) => add(RD, `Pipe Trunking — ${colour}`, Math.max(1, Math.ceil(m)), { note: 'metres' }));
     if (topUpKg > 0) add(RD, 'Refrigerant top-up (as specified)', Math.round(topUpKg * 100) / 100, { note: 'kg' });
@@ -2458,8 +2433,9 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     });
     breakers.forEach((n, brk) => add(EL, `Circuit breaker — ${brk}`, n));
     if (drainRuns) add(RD, 'Condensate drain line', lengthsKnown ? Math.max(1, Math.ceil(drainM)) : drainRuns, { note: lengthsKnown ? 'metres' : 'runs — set the scale for lengths' });
-    [...bySize.entries()].sort((a, b) => a[0] - b[0]).forEach(([size, { count, metres }]) => {
-      if (lengthsKnown) add('Ductwork', `Flex duct R1.0 — ${sizeLabel(size)} x 6m`, Math.max(1, Math.ceil(metres / FLEX_LENGTH_M)), { swatch: sizeColor(size), note: `${fmtM(metres)} m drawn over ${count} run(s)` });
+    [...bySize.entries()].sort((a, b) => a[0] - b[0]).forEach(([size, { count, metres, runs: each }]) => {
+      const cut = cutLengths(each, FLEX_LENGTH_M, flexExtra);
+      if (lengthsKnown) add('Ductwork', `Flex duct R1.0 — ${sizeLabel(size)} x 6m`, cut.order, { swatch: sizeColor(size), note: `${fmtM(metres)} m drawn over ${count} run(s)${flexExtra ? ` + ${flexExtra} m each = ${fmtM(cut.metres)} m` : ''}${cut.joined ? ` · ${cut.joined} run(s) need joining` : ''}` });
       else add('Ductwork', `Flex duct — ${sizeLabel(size)}`, count, { swatch: sizeColor(size), note: 'runs — set the scale for lengths' });
     });
     takeoff2.lengths.forEach(({ m, runs: n }, label) => {
@@ -2477,7 +2453,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       { name: 'Existing — strip out / remove', rows: siteRows(strip) },
     ].filter((g) => g.rows.length);
     return { groups: list, site: siteGroups, total: list.reduce((n, g) => n + g.rows.reduce((m, r) => m + r.qty, 0), 0) };
-  }, [items, runs, scale, sketch, ppm, canvasJoints, takeoff2]);
+  }, [items, runs, scale, sketch, ppm, canvasJoints, takeoff2, flexExtra]);
 
   const pinNo = useMemo(() => {
     const m = {};
@@ -5049,7 +5025,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const revision = revisionRef.current;
     const snapshot = draftSnapshotRef.current;
     setStatus('Saving…');
-    const payload = JSON.stringify({ items, connections, joins, scale, sheet, planAngle, showLabels, showFab, textStyle, layout, pickEdit, sketch, climate, diversity });
+    const payload = JSON.stringify({ items, connections, joins, scale, sheet, planAngle, showLabels, showFab, textStyle, layout, pickEdit, sketch, climate, diversity, flexExtra });
     lastSavedRef.current = payload;
     let ok = false;
     try { ok = await onSave(payload, planFile, photos, bomFor(equipment)); } catch { ok = false; }
@@ -7933,6 +7909,27 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   </table>
                 </div>
               ))
+            )}
+            {scale && equipment.groups.some((g) => g.rows.some((r) => r.name.startsWith('Flex duct'))) && (
+              <label className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-muted-foreground">Extra flex per run (m), for drops and collars</span>
+                <Input
+                  key={flexExtra}
+                  className="h-9 w-20 shrink-0"
+                  type="number"
+                  min="0"
+                  max={MAX_FLEX_EXTRA}
+                  step="0.1"
+                  inputMode="decimal"
+                  defaultValue={flexExtra}
+                  onBlur={(event) => {
+                    const v = cleanFlexExtra(event.target.value);
+                    event.target.value = v;
+                    if (v !== flexExtra) { setFlexExtra(v); markDirty(); }
+                  }}
+                  onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+                />
+              </label>
             )}
             {equipment.site.map((g) => (
               <div key={g.name} className="rounded-md border border-dashed border-border p-2">

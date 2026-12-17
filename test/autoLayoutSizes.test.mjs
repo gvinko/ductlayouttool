@@ -165,3 +165,26 @@ test('listed branch sizes: no repeats, and each one steps down along the trunk',
   [...BTO_STOCK, ...DBTO_STOCK].forEach((s) => { const [i, a, b] = parseBto(s); assert.ok(i >= a && a >= b, s); });
   assert.equal(new Set(BTO_STOCK).size, BTO_STOCK.length);
 });
+
+test('Auto Layout copes with awkward houses: L, U, no hall, long and narrow, more zones than motors', () => {
+  const R = (id, x, y, w, h, zone) => ({ id, name: id, zone: `Zone ${zone}`, type: 'bed', x1: x * PPM, x2: (x + w) * PPM, y1: y * PPM, y2: (y + h) * PPM, coolW: w * h * 150 });
+  const houses = {
+    lShape: [R('a', 0, 0, 4, 4, 1), R('b', 4, 0, 3.5, 3.5, 1), R('c', 7.5, 0, 3.5, 3.5, 2), R('d', 7.5, 3.5, 6, 6, 3), R('e', 7.5, 9.5, 6, 4, 3), R('f', 7.5, 13.5, 6, 5, 4)],
+    uShape: [R('a', 0, 0, 4, 4, 1), R('b', 0, 4, 4, 4, 1), R('c', 0, 8, 4, 4, 2), R('d', 4, 8, 5, 4, 3), R('e', 9, 8, 4, 4, 4), R('f', 9, 4, 4, 4, 4), R('g', 9, 0, 4, 4, 5)],
+    noHall: Array.from({ length: 6 }, (_, i) => R(`r${i}`, (i % 3) * 4, Math.floor(i / 3) * 4, 4, 4, 1 + (i >> 1))),
+    narrow: Array.from({ length: 7 }, (_, i) => R(`r${i}`, 0, i * 4, 4.5, 4, 1 + (i % 4))),
+    nineZones: Array.from({ length: 9 }, (_, i) => R(`r${i}`, (i % 3) * 4.5, Math.floor(i / 3) * 5.5, 4.5, 4.2, i + 1)),
+    tinyAndHuge: [R('a', 0, 0, 1.8, 1.8, 1), R('b', 1.8, 0, 1.6, 1.8, 1), R('c', 0, 3, 11, 8, 2), R('d', 11, 3, 2.5, 2.5, 3)],
+  };
+  Object.entries(houses).forEach(([name, rooms]) => [null, 0, 90, 37].forEach((rot) => ['comfort', 'economy'].forEach((option) => {
+    const mid = { x: Math.max(...rooms.map((r) => r.x2)) / 2, y: Math.max(...rooms.map((r) => r.y2)) / 2 };
+    const fcu = rot == null ? null : ctx.newItem('indoor', {}, mid, { rot });
+    const o = verify(rooms, { option, unitKw: (rooms.reduce((n, r) => n + r.coolW, 0) / 1000) * 0.85, fcu, model: 'x' });
+    const by = new Map([...(fcu ? [fcu] : []), ...o.items].map((i) => [i.id, i]));
+    const at = `${name}, unit at ${rot}, ${option}`;
+    const outlets = o.items.filter((i) => i.type === 'supply');
+    rooms.forEach((r) => assert.ok(outlets.some((i) => i.cx >= r.x1 && i.cx <= r.x2 && i.cy >= r.y1 && i.cy <= r.y2), `${at}: ${r.id} has an outlet`));
+    outlets.forEach((i) => assert.ok(o.connections.some((c) => c.to.itemId === i.id), `${at}: every outlet is fed`));
+    o.connections.forEach((c) => assert.ok(minRadius(ctx.route(c, by.get(c.from.itemId), by.get(c.to.itemId)).pts) >= (c.size / 1000) * PPM * 0.95, `${at}: no tight bend`));
+  })));
+});

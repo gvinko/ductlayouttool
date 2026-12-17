@@ -22,7 +22,7 @@ Owner: Gerad. He's an HVAC sales and design engineer, not a programmer. Keep rep
 - Roles: `unit`, `supplyTerm`, `supplyFit`, `returnTerm`, `returnFit`, `exhaustTerm`, `anyTerm`, `fit`, `none`. `resolveDuct()` uses them to stop wrong joins.
 - Duct types: `DUCT_TYPES` covers supply, return, flex, exhaust and outside air. Sheet metal material is `conn.material === 'sheet'` with `w`/`h`.
 - Freehand sketch elements are in `sketch[]`: wall, room, text, dim, pin, `smduct` (sheet metal run with `pts`) and `callout`.
-- The bill of materials is the `takeoff` useMemo, grouped by catalogue group.
+- The bill of materials is the `equipment` useMemo, grouped by catalogue group.
 - Storage is `src/services/localDb.js`. Backup is `src/lib/backup.js`.
 
 ## Sheet metal network (built 14 Oct 2026)
@@ -221,3 +221,8 @@ Owner: Gerad. He's an HVAC sales and design engineer, not a programmer. Keep rep
 - **Beta gate**: `functions/_middleware.js`, fails closed. `docs/beta-access.md`. If you change `public/_headers`, change `SAFETY_HEADERS` too (a test checks).
 - `public/sw.js`: passes sign-in redirects, 401 and 403 through, and stores a plain copy of `/index.html` because Cloudflare redirects it and a redirected copy will not open offline.
 - Browser test: `test/browser/beta-acceptance.mjs` measures the printed page with poppler. `serve.mjs` now copies Cloudflare's `/index.html` redirect and can switch the gate on.
+
+## Ordering flex and pipe (17 Dec 2026)
+
+- `src/lib/cutLengths.js` `cutLengths(runs, stock, extra)` gives the order quantity for 6 m flex and 18 m pair coil: each run is cut whole, and offcuts are reused only where a whole cut fits. Never go back to total metres / stock length: it under-orders.
+- `flexExtra` (metres added to each flex run, saved with the drawing, 0.5 to start, 0 allowed) covers the drop to the outlet and the collars, which a flat plan can't show. Set it in the List tab. It changes the order only, never the drawn length or airflow.
