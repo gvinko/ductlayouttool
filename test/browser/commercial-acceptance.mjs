@@ -284,7 +284,7 @@ try {
   assert.equal(await page.locator('aside tr', { hasText: 'PAIR COIL BLACK' }).locator('td').last().innerText(), '1');
   await page.getByRole('button', { name: /^Selection/ }).first().click();
   await page.getByLabel(/^Select drawing element/).selectOption('connection:p');
-  await page.getByLabel('Copper', { exact: true }).selectOption('hard');
+  await page.getByLabel(/^Copper/).selectOption('hard');
   await shot('13-hard-drawn');
   assert.equal((await save()).connections[0].hardDrawn, true);
   await open();
