@@ -94,4 +94,4 @@ Branch `claude/remove-workbrain`, from `ccd26ea`. `37671a8` is in its history un
 - One effect to know: a job edited here and then restored into the old live app could still carry an older saved parts list for that app's WorkBrain button. Open and save the level there first.
 - **Pipe sizes**: document and page recorded for all 37 (`docs/equipment-sources.md`). The 19 corrected sizes are now a test here too.
 - **Codex commit `7bda8b4` is not merged.** It is on Codex's machine only; GitHub has no such commit in either repository (checked 16 and 17 Dec). Its subject, the curved flex length, was checked on its own: 120 curves were added up in 20,000 steps each and compared with the app's figure. The app is never long and at most 0.44% short (44 mm on 10 m). A browser check compares the list with the curve on the plan. When the commit is pushed, compare its tests with these and take any case not covered. Do not assume they match.
-
+- The hard drawn copper browser check could not find its control (the test's fault, the control works). Fixed, so that check and the drain check after it run again.

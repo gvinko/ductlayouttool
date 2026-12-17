@@ -287,7 +287,7 @@ try {
   pass('flex is ordered run by run with an extra per run, which saves with the drawing');
 
   // Each curved duct's length on the list is the length of the curve on the plan, not the straight line or the square route.
-  await load({ ...fixture, connections: fixture.connections.map((c) => (c.id === 'c3' ? { ...c, locks: [{ x: 700, y: 480 }] } : c)) });
+  await load({ ...fixture, connections: fixture.connections.map((c) => (c.id === 'c3' ? { ...c, locks: [{ x: 650, y: 560 }] } : c)) });
   await tab(/^List/);
   const curves = await page.evaluate(() => [...document.querySelectorAll('svg path[stroke="transparent"]')].map((q) => { const L = q.getTotalLength(); const s = q.getPointAtLength(0); const e = q.getPointAtLength(L); return { L, chord: Math.hypot(e.x - s.x, e.y - s.y) }; }));
   assert.equal(curves.length, 3);
@@ -297,7 +297,7 @@ try {
     assert.ok(Math.abs(listed[i] - L / PPM) < 0.06, `duct ${i + 1}: ${listed[i]} m listed, ${L / PPM} m on the plan`);
     assert.ok(L >= chord);
   });
-  assert.ok(curves.filter(({ L, chord }) => L > chord * 1.03).length >= 2, 'the test ducts really curve');
+  assert.ok(curves.some(({ L, chord }) => L > chord * 1.05), `the test ducts really curve: ${JSON.stringify(curves)}`);
   pass('curved ducts are listed at their length along the curve');
 
   // Hard drawn copper: two tubes, each in 6 m lengths, and the height counts. Runs of 10 m + 4 m height need three of each.
@@ -308,7 +308,7 @@ try {
   assert.equal(await page.locator('aside tr', { hasText: 'PAIR COIL BLACK' }).locator('td').last().innerText(), '1');
   await page.getByRole('button', { name: /^Selection/ }).first().click();
   await page.getByLabel(/^Select drawing element/).selectOption('connection:p');
-  await page.getByLabel('Copper', { exact: true }).selectOption('hard');
+  await page.locator('label', { hasText: /^Copper/ }).locator('select').selectOption('hard');
   await shot('13-hard-drawn');
   assert.equal((await save()).connections[0].hardDrawn, true);
   await open();
@@ -326,6 +326,33 @@ try {
   assert.match(await drainRow.innerText(), /over 2 run\(s\), drops not included · 2 run\(s\) need joining/);
   await shot('12-drain-order');
   pass('drain pipe is ordered in 6 m lengths');
+
+  // A job from before WorkBrain was removed, opened from one of its old links.
+  const oldFields = { wbJobId_c: 'J9', wbJobRef_c: 'WB-9' };
+  const rows = (write) => page.evaluate(async (add) => {
+    const db = await new Promise((r) => { const q = indexedDB.open('ductplanner'); q.onsuccess = () => r(q.result); });
+    const all = (t) => new Promise((r) => { const q = db.transaction(t).objectStore(t).getAll(); q.onsuccess = () => r(q.result); });
+    const job = (await all('projects'))[0];
+    const level = (await all('plan_pages'))[0];
+    if (add) await new Promise((res, rej) => { const tx = db.transaction(['projects', 'plan_pages'], 'readwrite'); tx.objectStore('projects').put({ ...job, ...add }); tx.objectStore('plan_pages').put({ ...level, bom_c: { groups: [] } }); tx.oncomplete = res; tx.onerror = rej; });
+    db.close();
+    return { job, level };
+  }, write);
+  await rows(oldFields);
+  await page.goto(`${base}/?wbJobId=J9&wbJobRef=WB-9&wbCustomer=Someone`);
+  await page.getByRole('button', { name: new RegExp(`^${JOB}`) }).first().waitFor();
+  assert.equal(await page.getByPlaceholder('Customer name').inputValue(), '');
+  assert.doesNotMatch(await page.locator('body').innerText(), /workbrain|WB-9/i);
+  await page.getByRole('button', { name: new RegExp(`^${JOB}`) }).first().click();
+  await page.getByRole('button', { name: 'Save drawing', exact: true }).waitFor();
+  await page.waitForTimeout(500);
+  assert.equal((await save()).items.length, 4);
+  await tab(/^List/);
+  assert.equal(await page.getByRole('button', { name: 'Price list' }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'CSV' }).count(), 1);
+  const after = await rows();
+  assert.deepEqual([after.job.wbJobId_c, after.job.wbJobRef_c], ['J9', 'WB-9']);
+  pass('an old WorkBrain job opens and saves as a normal job, and nothing of WorkBrain shows');
 
   assert.deepEqual(errors, []);
   pass('no application errors');
