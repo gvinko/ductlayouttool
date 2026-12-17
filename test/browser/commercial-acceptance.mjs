@@ -286,6 +286,23 @@ try {
   assert.deepEqual(await flexRow(), more);
   pass('flex is ordered run by run with an extra per run, which saves with the drawing');
 
+  // Hard drawn copper: two tubes, each in 6 m lengths, and the height counts. Runs of 10 m + 4 m height need three of each.
+  await load({ ...base0, items: [
+    { id: 'u', type: 'splitindoor', cx: 300, cy: 300, rot: 0, spec: {} }, { id: 'o', type: 'outdoor', cx: 300 + 10 * PPM, cy: 300, rot: 0, spec: {} },
+  ], connections: [{ id: 'p', type: 'pipe', coil: 3, riseM: 4, from: { itemId: 'u', portId: 'ref' }, to: { itemId: 'o', portId: 'ref' } }] });
+  await tab(/^List/);
+  assert.equal(await page.locator('aside tr', { hasText: 'PAIR COIL BLACK' }).locator('td').last().innerText(), '1');
+  await page.getByRole('button', { name: /^Selection/ }).first().click();
+  await page.getByLabel(/^Select drawing element/).selectOption('connection:p');
+  await page.getByLabel('Copper', { exact: true }).selectOption('hard');
+  await shot('13-hard-drawn');
+  assert.equal((await save()).connections[0].hardDrawn, true);
+  await open();
+  await tab(/^List/);
+  for (const size of ["3/8''", "5/8''"]) assert.equal(await page.locator('aside tr', { hasText: `Hard Drawn Copper — ${size} x 6m` }).locator('td').last().innerText(), '3');
+  assert.equal(await page.locator('aside tr', { hasText: 'PAIR COIL' }).count(), 0);
+  pass('hard drawn copper is ordered as two tubes in 6 m lengths, height included');
+
   // Two 7 m drains: one full length each, and both 1 m ends from a third.
   const drainEnds = [0, 1].flatMap((i) => [{ id: `du${i}`, type: 'indoor', cx: 200, cy: 150 + i * 250, rot: 0, spec: {} }, { id: `dp${i}`, type: 'drainpoint', cx: 200 + 7 * PPM, cy: 150 + i * 250, rot: 0, spec: {} }]);
   await load({ ...base0, items: drainEnds, connections: [0, 1].map((i) => ({ id: `d${i}`, type: 'drain', from: { itemId: `du${i}`, portId: 'drain' }, to: { itemId: `dp${i}`, portId: 'w' } })) });

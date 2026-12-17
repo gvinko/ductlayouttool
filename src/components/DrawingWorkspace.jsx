@@ -23,7 +23,7 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { sdk } from '@/services/sdk';
-import { PAIR_COILS, findUnit, unitCoil, unitGroups } from '@/lib/equipmentList';
+import { PAIR_COILS, pairTubes, findUnit, unitCoil, unitGroups } from '@/lib/equipmentList';
 import { BTO_STOCK, DBTO_STOCK } from '@/data/fittingSizes';
 import { unitDims } from '@/data/unitDims';
 import AutoLayoutDialog from '@/components/AutoLayoutDialog';
@@ -621,6 +621,7 @@ const SIZES = [
 const FLEX_LENGTH_M = 6;
 const COIL_LENGTH_M = 18;
 const DRAIN_LENGTH_M = 6;
+const HARD_LENGTH_M = 6; // hard drawn copper
 
 // Each duct size gets its own colour so runs are easy to tell apart on the plan.
 const SIZE_COLORS = { 150: '#14b8a6', 200: '#0ea5e9', 250: '#22c55e', 300: '#eab308', 350: '#f97316', 400: '#a855f7', 450: '#ec4899', 500: '#64748b', 600: '#78716c' };
@@ -2330,6 +2331,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const lengthsKnown = !!(scale);
     const bySize = new Map();
     const coils = new Map();
+    const tubes = new Map(); // hard drawn copper, by tube size
     const trunks = new Map();
     const drains = []; // metres of each run
     let topUpKg = 0;
@@ -2344,13 +2346,17 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       }
       if (conn.type === 'pipe') {
         const k = pipeCoil(conn).idx ?? -1;
-        const c = coils.get(k) || { m: 0, n: 0, runs: [], noRise: 0 };
         const rise = Number(conn.riseM) > 0 ? Number(conn.riseM) : 0;
-        c.m += (metres || 0) + rise;
-        c.n += 1;
-        c.runs.push((metres || 0) + rise);
-        if (conn.riseM == null || conn.riseM === '') c.noRise += 1;
-        coils.set(k, c);
+        const tally = (map, key) => {
+          const c = map.get(key) || { m: 0, n: 0, runs: [], noRise: 0 };
+          c.m += (metres || 0) + rise;
+          c.n += 1;
+          c.runs.push((metres || 0) + rise);
+          if (conn.riseM == null || conn.riseM === '') c.noRise += 1;
+          map.set(key, c);
+        };
+        if (conn.hardDrawn) (k < 0 ? [''] : pairTubes(k)).forEach((t) => tally(tubes, t));
+        else tally(coils, k);
         if (conn.trunking && conn.trunking !== 'None' && (Number(conn.trunkM) > 0 || metres > 0)) trunks.set(conn.trunking, (trunks.get(conn.trunking) || 0) + (Number(conn.trunkM) || (metres || 0) + rise));
         if (conn.topUp && Number(conn.topUpKg) > 0) topUpKg += Number(conn.topUpKg);
         return;
@@ -2422,6 +2428,11 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     coils.forEach(({ m, n, runs: each, noRise }, k) => {
       if (k < 0) add(RD, 'Pair coil — size unknown (choose the indoor model or pick a coil on the run)', n);
       else add(RD, `Soft Drawn Copper — ${PAIR_COILS[k]}`, lengthsKnown ? cutLengths(each, COIL_LENGTH_M).order : n, { note: lengthsKnown ? `${fmtM(m)} m of pipe over ${n} run(s)${noRise ? ` · height not entered on ${noRise}, so not included` : ''}` : 'runs — set the scale for lengths' });
+    });
+    tubes.forEach(({ m, n, runs: each, noRise }, t) => {
+      if (!t) { add(RD, 'Hard Drawn Copper — size unknown (choose the indoor model or pick a size on the run)', n); return; }
+      const cut = cutLengths(each, HARD_LENGTH_M);
+      add(RD, `Hard Drawn Copper — ${t} x 6m`, lengthsKnown ? cut.order : n, { note: lengthsKnown ? `${fmtM(m)} m of pipe over ${n} run(s)${noRise ? ` · height not entered on ${noRise}, so not included` : ''}${cut.joined ? ` · ${cut.joined} run(s) need joining` : ''} · insulation, elbows and couplings not listed` : 'runs — set the scale for lengths' });
     });
     trunks.forEach((m, colour) => add(RD, `Pipe Trunking — ${colour}`, Math.max(1, Math.ceil(m)), { note: 'metres' }));
     if (topUpKg > 0) add(RD, 'Refrigerant top-up (as specified)', Math.round(topUpKg * 100) / 100, { note: 'kg' });
@@ -6115,7 +6126,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                     const power = conn.type === 'power';
                     const trunked = pipe && conn.trunking && conn.trunking !== 'None';
                     const seg = longestSeg(pts);
-                    const what = pipe ? coilShort(pipeCoil(conn).idx) : power ? (conn.cable || cableFor(conn.breaker || BREAKERS[1])).split(' ')[0] : 'Drain';
+                    const what = pipe ? `${coilShort(pipeCoil(conn).idx)}${conn.hardDrawn ? ' HD' : ''}` : power ? (conn.cable || cableFor(conn.breaker || BREAKERS[1])).split(' ')[0] : 'Drain';
                     const len = metres == null ? '' : power ? ` ≈${approxCable(metres)}m` : ` ${fmtM(metres)}m`;
                     const text = `${conn.remove ? 'REMOVE ' : conn.existing ? 'EX ' : ''}${what}${len}${trunked ? ' T' : ''}`;
                     return (
@@ -7178,10 +7189,17 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                 {pipe && (
                   <>
                     <label className="flex flex-col gap-1 text-xs">
-                      <span className="text-muted-foreground">Pair coil</span>
+                      <span className="text-muted-foreground">Copper</span>
+                      <select value={selectedConn.hardDrawn ? 'hard' : 'coil'} onChange={(event) => updateSelectedConnection({ hardDrawn: event.target.value === 'hard' || undefined })} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+                        <option value="coil">Pair coil (18 m rolls)</option>
+                        <option value="hard">Hard drawn (6 m lengths)</option>
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs">
+                      <span className="text-muted-foreground">Pipe size</span>
                       <select value={selectedConn.coil ?? 'auto'} onChange={(event) => updateSelectedConnection({ coil: event.target.value === 'auto' ? undefined : Number(event.target.value) })} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
                         <option value="auto">{auto != null ? `Auto from unit: ${coilShort(auto)}` : 'Auto (choose the indoor model first)'}</option>
-                        {PAIR_COILS.map((c, i) => <option key={c} value={i}>{c}</option>)}
+                        {PAIR_COILS.map((c, i) => <option key={c} value={i}>{selectedConn.hardDrawn ? c.split(' - ')[0] : c}</option>)}
                       </select>
                     </label>
                     <label className="flex flex-col gap-1 text-xs">

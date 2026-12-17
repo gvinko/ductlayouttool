@@ -224,6 +224,6 @@ Owner: Gerad. He's an HVAC sales and design engineer, not a programmer. Keep rep
 
 ## Ordering flex and pipe (17 Dec 2026)
 
-- `src/lib/cutLengths.js` `cutLengths(runs, stock, extra)` gives the order quantity for 6 m flex, 6 m drain pipe and 18 m pair coil: each run is cut whole, and offcuts are reused only where a whole cut fits. Never go back to total metres / stock length: it under-orders.
+- `src/lib/cutLengths.js` `cutLengths(runs, stock, extra)` gives the order quantity for 6 m flex, 6 m drain pipe, 6 m hard drawn copper (`conn.hardDrawn`, each tube on its own line) and 18 m pair coil: each run is cut whole, and offcuts are reused only where a whole cut fits. Never go back to total metres / stock length: it under-orders.
 - `flexExtra` (metres added to each flex run, saved with the drawing, 0.5 to start, 0 allowed) covers the drop to the outlet and the collars, which a flat plan can't show. Set it in the List tab. It changes the order only, never the drawn length or airflow.
 - Pop-up messages sit bottom right (`App.jsx`). Never top right: they cover Export PDF, DXF, Pick slip and Save, and stay there while the pointer is on them.

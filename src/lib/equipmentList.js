@@ -4,6 +4,8 @@ import { DUCTED_RANGES, SPLIT_RANGES } from '../data/equipment.js';
 
 // Pair coil lengths sold in 18 m rolls. Drawings store the index, so never reorder this list.
 export const PAIR_COILS = ["1/4'' x 3/8''", "1/4'' x 1/2''", "1/4'' x 5/8''", "3/8'' x 5/8''", "3/8'' x 3/4''"].map((s) => `${s} - 18m - PAIR COIL BLACK`);
+// The two tubes of a pair, small then large: hard drawn copper is bought as separate 6 m lengths of each.
+export const pairTubes = (i) => PAIR_COILS[i].split(' - ')[0].split(' x ');
 const coilOf = (pipe) => { const i = pipe ? PAIR_COILS.findIndex((c) => c.startsWith(`${pipe[0]}'' x ${pipe[1]}''`)) : -1; return i < 0 ? null : i; };
 
 export const unitName = (range, u) => `${range.brand} ${u.indoor}${u.outdoor ? ` / ${u.outdoor}` : ''} ${u.kW}kW`;

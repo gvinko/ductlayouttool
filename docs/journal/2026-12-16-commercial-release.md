@@ -81,3 +81,5 @@ The live app still has the old sum. Drawings opened here show the higher figure;
 Also removed: a second, unused parts-list calculation that counted pipes and drains as flex.
 
 **Drain pipe in 6 m lengths** (owner's request, 17 Dec). It was listed in loose metres; it is now "Condensate drain pipe x 6m", cut run by run like flex. The line has a new name on purpose, so a pricing app with a rate per metre cannot match it to a count of lengths. Flex was already in 6 m lengths. Pair coil stays in 18 m rolls, as its listed part says.
+
+**Hard drawn copper** (owner, 17 Dec: 6 m lengths). A pipe run can be set to hard drawn. Each tube of the pair is its own line in 6 m lengths, height included. Pair coil is still the default, so saved drawings do not change. Insulation, elbows and couplings are not worked out, and the line says so.

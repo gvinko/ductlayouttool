@@ -44,3 +44,9 @@ test('a company’s own units come first and bad entries are dropped', () => {
   assert.equal(coil('X1 5kW', own), "1/4'' x 1/2''");
   assert.deepEqual(cleanOwnUnits(null), { ducted: [], split: [], coils: {} });
 });
+
+test('a pipe pair splits into its two tubes for hard drawn copper', async () => {
+  const { PAIR_COILS, pairTubes } = await import('../src/lib/equipmentList.js');
+  assert.deepEqual(pairTubes(3), ["3/8''", "5/8''"]);
+  PAIR_COILS.forEach((_, i) => assert.equal(pairTubes(i).length, 2));
+});
