@@ -286,6 +286,20 @@ try {
   assert.deepEqual(await flexRow(), more);
   pass('flex is ordered run by run with an extra per run, which saves with the drawing');
 
+  // Each curved duct's length on the list is the length of the curve on the plan, not the straight line or the square route.
+  await load({ ...fixture, connections: fixture.connections.map((c) => (c.id === 'c3' ? { ...c, locks: [{ x: 700, y: 480 }] } : c)) });
+  await tab(/^List/);
+  const curves = await page.evaluate(() => [...document.querySelectorAll('svg path[stroke="transparent"]')].map((q) => { const L = q.getTotalLength(); const s = q.getPointAtLength(0); const e = q.getPointAtLength(L); return { L, chord: Math.hypot(e.x - s.x, e.y - s.y) }; }));
+  assert.equal(curves.length, 3);
+  const listed = [];
+  for (const size of ['16"', '14"', '10"']) listed.push(Number((await page.locator('aside tr', { hasText: `Flex duct R1.0 — ${size}` }).innerText()).match(/([\d.]+) m drawn over 1 run/)[1]));
+  curves.forEach(({ L, chord }, i) => {
+    assert.ok(Math.abs(listed[i] - L / PPM) < 0.06, `duct ${i + 1}: ${listed[i]} m listed, ${L / PPM} m on the plan`);
+    assert.ok(L >= chord);
+  });
+  assert.ok(curves.filter(({ L, chord }) => L > chord * 1.03).length >= 2, 'the test ducts really curve');
+  pass('curved ducts are listed at their length along the curve');
+
   // Hard drawn copper: two tubes, each in 6 m lengths, and the height counts. Runs of 10 m + 4 m height need three of each.
   await load({ ...base0, items: [
     { id: 'u', type: 'splitindoor', cx: 300, cy: 300, rot: 0, spec: {} }, { id: 'o', type: 'outdoor', cx: 300 + 10 * PPM, cy: 300, rot: 0, spec: {} },

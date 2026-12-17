@@ -126,7 +126,7 @@ Owner: Gerad. He's an HVAC sales and design engineer, not a programmer. Keep rep
 
 - Tools `tlen` (U) and `tcount` (I). Sketch items `{ kind: 'tmeasure', pts, label }` (polyline, tap each corner, double-tap / tap last corner / Enter finishes, Shift = 45°) and `{ kind: 'tcount', x1, y1, label }`.
 - `label` is whatever the user typed (presets `TO_LEN_PRESETS` / `TO_COUNT_PRESETS`); colour from `toColor(label)`; counts numbered per label (`takeoff2.countNo`).
-- `takeoff2` memo totals them; the BOM gets a `Takeoff` group first (metres rounded up, or run count with no scale). They go to WorkBrain with the rest of the list.
+- `takeoff2` memo totals them; the BOM gets a `Takeoff` group first (metres rounded up, or run count with no scale).
 - Not printed on the Customer plan. Not in the DXF.
 
 ## Multi-page PDF → one level per page (26 Oct 2026)
@@ -159,10 +159,10 @@ Owner: Gerad. He's an HVAC sales and design engineer, not a programmer. Keep rep
 
 ## Audit fixes (3 Nov 2026)
 
-- Restore: `src/lib/restorePlan.js` `planRestore()` decides row by row. Ids are per-device counters, so the same Id is not the same job (same job = same `CreatedOn`, else same name). Different job → new Id. Same job, backup newer → update. Same job, changed here → `(restored …)` copy with no WorkBrain link. Never go back to `bulkPut` of the raw backup. Tests: `test/restore.test.mjs`.
+- Restore: `src/lib/restorePlan.js` `planRestore()` decides row by row. Ids are per-device counters, so the same Id is not the same job (same job = same `CreatedOn`, else same name). Different job → new Id. Same job, backup newer → update. Same job, changed here → `(restored …)` copy. Never go back to `bulkPut` of the raw backup. Tests: `test/restore.test.mjs`.
 - Checks tab walks sheet metal systems too (`smGroups` from `smNetworks`). Return air counts role `returnTerm` and `rafilterbox`.
 - Airflow: blank return grilles share the unit airflow (`unitLps` option; source 'unit'). A unit's louvre / cowl run = supply − return, no figure when balanced. Room shares are scaled to what the units on the level move (`unitScale`).
-- WorkBrain: each save stores the level's list in `plan_pages_c.bom_c` (`bomFor`). Send to WorkBrain adds every level (`jobEquipment`); a drawn level with no `bom_c` yet is named in a warning until it's opened and saved once. CSV and copy are still the open level only.
+- CSV and copy are the open level only.
 - `npm test` runs all tests, and CI runs it before the build.
 
 ## Plans not square on the sheet (4 Nov 2026)
@@ -213,7 +213,7 @@ Owner: Gerad. He's an HVAC sales and design engineer, not a programmer. Keep rep
 
 ## Private beta preparation (16 Dec 2026, later the same day)
 
-- **No company in the code.** `src/lib/companyProfile.js` holds name, logo, ABN, contacts, "drawn by", PDF choices, pricing-app address and own unit models, in `dp-company` (localStorage). `titleBlock()` decides what prints. `test/companyProfile.test.mjs` fails if a company, person or private address appears in `src`, `public` or `functions`. Never commit a company file.
+- **No company in the code.** `src/lib/companyProfile.js` holds name, logo, ABN, contacts, "drawn by", PDF choices and own unit models, in `dp-company` (localStorage). `titleBlock()` decides what prints. `test/companyProfile.test.mjs` fails if a company, person or private address appears in `src`, `public` or `functions`. Never commit a company file.
 - **Equipment** (`src/data/equipment.js`, `src/lib/equipmentList.js`): makers' figures only, source on each range, blanks where unclear. Read `docs/equipment-sources.md` first. The old pair-coil table was wrong for 19 of 37 units that could be checked: never restore it. Never reorder `PAIR_COILS`; drawings store the position.
 - BTO / DBTO defaults are fixed with `def:` because old drawings fall back to them. Don't rely on list order.
 - **Auto Layout sizes** (`src/lib/matchSizes.js`): positions first, then one pass picks listed sizes that agree along each chain. Ducts only go up from what the air needs. Then `settle()` shifts fittings so no duct bends tighter than its diameter.
@@ -227,3 +227,8 @@ Owner: Gerad. He's an HVAC sales and design engineer, not a programmer. Keep rep
 - `src/lib/cutLengths.js` `cutLengths(runs, stock, extra)` gives the order quantity for 6 m flex, 6 m drain pipe, 6 m hard drawn copper (`conn.hardDrawn`, each tube on its own line) and 18 m pair coil: each run is cut whole, and offcuts are reused only where a whole cut fits. Never go back to total metres / stock length: it under-orders.
 - `flexExtra` (metres added to each flex run, saved with the drawing, 0.5 to start, 0 allowed) covers the drop to the outlet and the collars, which a flat plan can't show. Set it in the List tab. It changes the order only, never the drawn length or airflow.
 - Pop-up messages sit bottom right (`App.jsx`). Never top right: they cover Export PDF, DXF, Pick slip and Save, and stay there while the pointer is on them.
+
+## No pricing app (17 Dec 2026)
+
+- The WorkBrain link is gone, not switched off: no button, address setting, launch link, job number or saved parts list. Don't add it back. A company file or old job that still carries `takeoffUrl`, `wbJobId_c`, `wbJobRef_c` or `bom_c` opens as normal: the first is dropped, the others are ignored and left in the record. `test/companyProfile.test.mjs` fails if any of it returns to the code.
+- Flex length is measured along the curve (`run.pts`), within half a percent of the true curve (`test/flexRoute.test.mjs`). Never measure `run.flat` or the straight line.

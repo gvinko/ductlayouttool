@@ -83,3 +83,15 @@ Also removed: a second, unused parts-list calculation that counted pipes and dra
 **Drain pipe in 6 m lengths** (owner's request, 17 Dec). It was listed in loose metres; it is now "Condensate drain pipe x 6m", cut run by run like flex. The line has a new name on purpose, so a pricing app with a rate per metre cannot match it to a count of lengths. Flex was already in 6 m lengths. Pair coil stays in 18 m rolls, as its listed part says.
 
 **Hard drawn copper** (owner, 17 Dec: 6 m lengths). A pipe run can be set to hard drawn. Each tube of the pair is its own line in 6 m lengths, height included. Pair coil is still the default, so saved drawings do not change. Insulation, elbows and couplings are not worked out, and the line says so.
+
+---
+
+# WorkBrain removed, sources and curve length checked, 17 December 2026
+
+Branch `claude/remove-workbrain`, from `ccd26ea`. `37671a8` is in its history unchanged.
+
+- **WorkBrain is out completely** (owner's instruction; he cancelled that app in November). Gone: `src/lib/wbTakeoff.js` and its tests, the "Price list" button, the pricing address in Company details, the `?wbJobId=` start link, the job number on the projects list and in its search, and the copy of each level's parts list that was saved only to be sent. The parts list, Copy and CSV are unchanged. Old jobs and backups open and restore; the old fields stay in their records, unused.
+- One effect to know: a job edited here and then restored into the old live app could still carry an older saved parts list for that app's WorkBrain button. Open and save the level there first.
+- **Pipe sizes**: document and page recorded for all 37 (`docs/equipment-sources.md`). The 19 corrected sizes are now a test here too.
+- **Codex commit `7bda8b4` is not merged.** It is on Codex's machine only; GitHub has no such commit in either repository (checked 16 and 17 Dec). Its subject, the curved flex length, was checked on its own: 120 curves were added up in 20,000 steps each and compared with the app's figure. The app is never long and at most 0.44% short (44 mm on 10 m). A browser check compares the list with the curve on the plan. When the commit is pushed, compare its tests with these and take any case not covered. Do not assume they match.
+

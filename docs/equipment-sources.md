@@ -15,7 +15,7 @@ A figure goes in only if the maker's page or manual states it for that exact mod
 | Daikin FDYAN | yes | **no** | length | same brochure: pipe sizes are given for the range, not per model |
 | Daikin FBA, FDYBA | yes | **no** | **no** | same |
 | Mitsubishi Electric PEAD-M, PEA-M GAA | yes | **no** | **no** | Mitsubishi Electric Australia page and 2026-08 brochure |
-| ActronAir Advance B | yes | yes, except CRV19BT | length and height | ActronAir install guide 0525-137; kW from the Advance brochure (reseller's copy) |
+| ActronAir Advance B | yes | yes, except CRV19BT (3/8 x 7/8, not a coil in the list) | length and height | ActronAir install guide 0525-137; kW from the Advance brochure (reseller's copy) |
 | Fujitsu Lifestyle, Comfort | yes | 4 of 8 | no | General Airstage product pages |
 | Daikin Alira X (Y / W) | yes | yes | yes | Daikin specification table (reseller and NZ copies) |
 | Mitsubishi Electric MSZ-AP | yes | **no** | no | Mitsubishi Electric Australia page |
@@ -27,6 +27,26 @@ Branch take-off sizes (`src/data/fittingSizes.js`) come from two suppliers' publ
 ## Errors found in the old pipe table
 
 Of 37 old entries that could be compared, 18 agreed with the maker and 19 did not. The old table must not be brought back, or used to fill the gaps above.
+
+## Pipe sizes: document and page
+
+Read again from the page itself on 17 December 2026. All 37 match this app's list.
+
+| Units | Liquid / gas mm | Document | Page |
+| --- | --- | --- | --- |
+| ARTH09, 12 KSLAP / ARTH18KSLAP | 6.35 / 9.52; 6.35 / 12.7 | Fujitsu Ducted Range FGADUCTED09/23 | 20 |
+| ARTH09, 12 KLLAP / ARTH18KLLAP | 6.35 / 9.52; 6.35 / 12.7 | same | 21 |
+| ARTH18, 24 KMTAP / ARTH30 to 54 KMTAP | 6.35 / 12.7; 9.52 / 15.88 | same | 22 |
+| ARTH24KHTA / ARTH30 to 60 KHTA | 6.35 / 12.7; 9.52 / 15.88 | same | 24 |
+| ARTH30 to 54 KHTA-HP, ARTH60KHTB | 9.52 / 15.88 | same | 25 |
+| ARTH36 to 60 KHTA-3PH | 9.52 / 15.88 | same | 26 |
+| ASTG09, 12 KMTC / ASTH18KMTD | 6.35 / 9.52; 6.35 / 12.7 | Fujitsu Lifestyle Range FGAKMTD10/23 | 10 |
+| ASTH09KNCA | 6.35 / 9.52 | Fujitsu Comfort Range web page | none |
+| CRV13, 15, 17 BS and BT | 9.52 / 19.05 | ActronAir guide 0525-137 Ver. 8 | 51 (also 14) |
+
+**ARTH30KHTA-HP and ARTH36KHTA-HP have two allowed sizes.** The brochure gives 3/8 x 5/8. Fujitsu's installation quick reference (assist.generalairstage.com.au, article 6000282809, section 5.2) lists 1/4 x 1/2 as standard and 3/8 x 5/8 as optional for AOTH30KCTA and AOTH36KCTA, with 20 or 40 g/m extra gas past 30 m. So the old 1/4 x 1/2 for ARTH30KHTA-HP was a choice, not a plain error.
+
+The live app's correction is on `plans-web`, branch `claude/pipe-size-correction`.
 
 ## Still open
 

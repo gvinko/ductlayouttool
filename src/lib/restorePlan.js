@@ -56,7 +56,7 @@ export function planRestore(manifest, local) {
         inPlace = true;
         summary.updated += 1;
       } else {
-        project = { ...p, Id: newId(), Name: `${p.Name || 'Job'} (restored${stamp ? ` ${stamp}` : ''})`, wbJobId_c: '', wbJobRef_c: '' };
+        project = { ...p, Id: newId(), Name: `${p.Name || 'Job'} (restored${stamp ? ` ${stamp}` : ''})` };
         summary.copied += 1;
       }
     } else {
