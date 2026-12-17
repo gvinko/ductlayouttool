@@ -620,6 +620,7 @@ const SIZES = [
 ];
 const FLEX_LENGTH_M = 6;
 const COIL_LENGTH_M = 18;
+const DRAIN_LENGTH_M = 6;
 
 // Each duct size gets its own colour so runs are easy to tell apart on the plan.
 const SIZE_COLORS = { 150: '#14b8a6', 200: '#0ea5e9', 250: '#22c55e', 300: '#eab308', 350: '#f97316', 400: '#a855f7', 450: '#ec4899', 500: '#64748b', 600: '#78716c' };
@@ -2330,8 +2331,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const bySize = new Map();
     const coils = new Map();
     const trunks = new Map();
-    let drainM = 0;
-    let drainRuns = 0;
+    const drains = []; // metres of each run
     let topUpKg = 0;
     const sheet = new Map();
     const cables = new Map();
@@ -2367,8 +2367,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         return;
       }
       if (conn.type === 'drain') {
-        drainM += metres || 0;
-        drainRuns += 1;
+        drains.push(metres || 0);
         return;
       }
       if (isSheet(conn)) {
@@ -2432,7 +2431,12 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       else add(EL, `Power cable — ${cable}`, n, { note: 'runs — set the scale for an approx. length' });
     });
     breakers.forEach((n, brk) => add(EL, `Circuit breaker — ${brk}`, n));
-    if (drainRuns) add(RD, 'Condensate drain line', lengthsKnown ? Math.max(1, Math.ceil(drainM)) : drainRuns, { note: lengthsKnown ? 'metres' : 'runs — set the scale for lengths' });
+    if (drains.length) {
+      const cut = cutLengths(drains, DRAIN_LENGTH_M);
+      // Named by length, so a price per metre is never matched to a count of lengths.
+      if (lengthsKnown) add(RD, 'Condensate drain pipe x 6m', cut.order, { note: `${fmtM(cut.metres)} m drawn over ${drains.length} run(s), drops not included${cut.joined ? ` · ${cut.joined} run(s) need joining` : ''}` });
+      else add(RD, 'Condensate drain line', drains.length, { note: 'runs — set the scale for lengths' });
+    }
     [...bySize.entries()].sort((a, b) => a[0] - b[0]).forEach(([size, { count, metres, runs: each }]) => {
       const cut = cutLengths(each, FLEX_LENGTH_M, flexExtra);
       if (lengthsKnown) add('Ductwork', `Flex duct R1.0 — ${sizeLabel(size)} x 6m`, cut.order, { swatch: sizeColor(size), note: `${fmtM(metres)} m drawn over ${count} run(s)${flexExtra ? ` + ${flexExtra} m each = ${fmtM(cut.metres)} m` : ''}${cut.joined ? ` · ${cut.joined} run(s) need joining` : ''}` });

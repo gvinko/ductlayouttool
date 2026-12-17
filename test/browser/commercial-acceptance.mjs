@@ -286,6 +286,16 @@ try {
   assert.deepEqual(await flexRow(), more);
   pass('flex is ordered run by run with an extra per run, which saves with the drawing');
 
+  // Two 7 m drains: one full length each, and both 1 m ends from a third.
+  const drainEnds = [0, 1].flatMap((i) => [{ id: `du${i}`, type: 'indoor', cx: 200, cy: 150 + i * 250, rot: 0, spec: {} }, { id: `dp${i}`, type: 'drainpoint', cx: 200 + 7 * PPM, cy: 150 + i * 250, rot: 0, spec: {} }]);
+  await load({ ...base0, items: drainEnds, connections: [0, 1].map((i) => ({ id: `d${i}`, type: 'drain', from: { itemId: `du${i}`, portId: 'drain' }, to: { itemId: `dp${i}`, portId: 'w' } })) });
+  await tab(/^List/);
+  const drainRow = page.locator('aside tr', { hasText: 'Condensate drain pipe x 6m' });
+  assert.equal(await drainRow.locator('td').last().innerText(), '3', await drainRow.innerText());
+  assert.match(await drainRow.innerText(), /over 2 run\(s\), drops not included · 2 run\(s\) need joining/);
+  await shot('12-drain-order');
+  pass('drain pipe is ordered in 6 m lengths');
+
   assert.deepEqual(errors, []);
   pass('no application errors');
   console.log(`ALL ${passed} ACCEPTANCE CHECKS PASSED`);

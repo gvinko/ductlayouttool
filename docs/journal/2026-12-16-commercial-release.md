@@ -79,3 +79,5 @@ The live app still has the old sum. Drawings opened here show the higher figure;
 **Pop-up messages blocked the main buttons.** "Drawing saved" opened over Export PDF, DXF, Pick slip and Save. The pointer was already there from pressing Save, which holds a pop-up open, so the buttons stayed blocked (over 19 seconds in the test). It made `repair-acceptance` fail on and off, on the old build too. All pop-ups now open bottom right, and the test checks the buttons stay clear. The live app has the same setting on `plans-web`.
 
 Also removed: a second, unused parts-list calculation that counted pipes and drains as flex.
+
+**Drain pipe in 6 m lengths** (owner's request, 17 Dec). It was listed in loose metres; it is now "Condensate drain pipe x 6m", cut run by run like flex. The line has a new name on purpose, so a pricing app with a rate per metre cannot match it to a count of lengths. Flex was already in 6 m lengths. Pair coil stays in 18 m rolls, as its listed part says.
