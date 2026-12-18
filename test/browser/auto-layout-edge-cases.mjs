@@ -102,6 +102,45 @@ try {
   assert.ok(turn.drawing.connections.every((c) => Number.isFinite(c.size) && c.size > 0));
   pass('rotated indoor unit retains orientation and regenerated duct sizes remain valid');
 
+  // On a tablet the unit's label sat on the plenum and took the finger. Labels only take a touch once their part is selected.
+  {
+    const tctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, hasTouch: true, isMobile: true });
+    await tctx.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const tp = await tctx.newPage();
+    tp.on('pageerror', (e) => errors.push(e.message));
+    await tp.goto(base);
+    assert.equal(await tp.evaluate(() => matchMedia('(pointer: coarse)').matches), true, 'tablet browser has a coarse pointer');
+    await tp.evaluate(async (d) => {
+      const db = await new Promise((r) => { const q = indexedDB.open('ductplanner'); q.onsuccess = () => r(q.result); });
+      const now = new Date().toISOString();
+      await new Promise((res) => { const tx = db.transaction(['projects', 'plan_pages'], 'readwrite'); tx.objectStore('projects').put({ Id: 1, Name: 'Tablet job', CreatedOn: now, ModifiedOn: now }); tx.objectStore('plan_pages').put({ Id: 1, Name: 'Level 1', projectId_c: 1, level_c: 'Level 1', drawingJson_c: JSON.stringify(d), CreatedOn: now, ModifiedOn: now }); tx.oncomplete = res; });
+      db.close();
+    }, four.drawing);
+    await tp.goto(base);
+    await tp.getByRole('button', { name: /^Tablet job/ }).first().click();
+    await tp.getByRole('button', { name: 'Save drawing', exact: true }).waitFor();
+    await tp.waitForTimeout(400);
+    const cdp = await tctx.newCDPSession(tp);
+    const touchDrag = async (loc) => {
+      const b = await loc.boundingBox();
+      const x = b.x + b.width / 2;
+      const y = b.y + b.height / 2;
+      const t = (type, px, py) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py, radiusX: 6, radiusY: 6 }] });
+      await t('touchStart', x, y);
+      for (let i = 1; i <= 8; i += 1) { await t('touchMove', x + i * 5, y + i * 4); await tp.waitForTimeout(16); }
+      await t('touchEnd');
+      await tp.waitForTimeout(250);
+      const a = await loc.boundingBox();
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    for (const type of ['saplenum', 'indoor', 'supply', 'bto']) {
+      const moved = await touchDrag(tp.locator(`[data-part=${type}]`).first());
+      assert.ok(moved > 20, `a finger drags the ${type} (moved ${Math.round(moved)} px)`);
+    }
+    await tctx.close();
+    pass('on a tablet a finger drags the plenum, the unit, an outlet and a BTO straight away');
+  }
+
   assert.deepEqual(errors, []);
   console.log('ALL ' + passed + ' AUTO LAYOUT EDGE CASES PASSED');
 } finally { await browser.close(); }

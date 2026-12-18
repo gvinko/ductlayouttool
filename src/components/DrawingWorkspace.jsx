@@ -6355,7 +6355,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                 return (
                   <div
                     key={`${item.id}-tag`}
-                    className={`absolute whitespace-nowrap touch-none ${tagErase ? 'cursor-not-allowed hover:line-through' : 'cursor-move'} leading-none font-bold tracking-wide ${isSel ? 'text-primary' : (item.labelColor || textStyle.color) ? '' : 'text-slate-900'}`}
+                    className={`absolute whitespace-nowrap touch-none ${tagErase ? 'cursor-not-allowed hover:line-through' : 'cursor-move'} ${isSel || tagErase ? '' : 'pointer-coarse:pointer-events-none'} leading-none font-bold tracking-wide ${isSel ? 'text-primary' : (item.labelColor || textStyle.color) ? '' : 'text-slate-900'}`}
                     title={tagErase ? 'Tap to hide this tag' : 'Drag to move this label'}
                     style={{ left: item.cx + off.dx, top: item.cy + off.dy, fontSize: isZoneMotor(item) ? ann(2.5, 11) : scale ? ann(2.5, 9) : 9 * tSize, color: isSel ? undefined : (item.labelColor || textStyle.color || DRAWING_INK), transform: 'translate(-50%, -50%)', textShadow: '0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff' }}
                     onPointerDown={(event) => startLabelDrag(event, item)}
