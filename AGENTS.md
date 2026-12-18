@@ -240,6 +240,7 @@ Owner: Gerad. He's an HVAC sales and design engineer, not a programmer. Keep rep
 - Pipe limits typed on a run can only make the manufacturer's limit stricter (`pipeRun(conn, metres, type, listed)`).
 - Restore never brings in a level whose job is not in the backup (`summary.orphans`).
 - `tools/check-dxf.py file.dxf` opens exported DXF with ezdxf and fails on audit errors, repairs or bad numbers. The beta and commercial browser suites save their DXF to the evidence folder.
+- `test/browser/two-storey-acceptance.mjs`: a synthetic two-level house — adds a level, Auto Layout on each, checks levels stay separate, Checks and List follow the level, and a backup restored in a clean browser brings back both levels (restoring twice adds nothing).
 
 ## Beta release (18 Dec 2026)
 

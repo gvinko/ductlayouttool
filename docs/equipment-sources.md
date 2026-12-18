@@ -71,6 +71,8 @@ The live app's correction is on `plans-web`, branch `claude/pipe-size-correction
 
 - Part wording for grilles, boxes, dampers and similar is ordinary trade sizes, but the order and wording began in the same costing sheet. The names are stored in saved drawings. Nothing in it is a price or a customer detail.
 - Fitting body lengths and branch angles: the two suppliers' pages give collar sizes only. The drawn bodies are schematic, and say so. Get a supplier's dimension drawing before using them for fabrication.
+  - Rechecked 18 Dec 2026 (evening). Simx's BTO catalogue sheet (2024 Cat 02, Branch Take Off) has a sketch naming the spigots A (inlet), B (straight through) and C (branch) and a table of spigot sizes from 125-125-125 to 350-350-200 mm, but no body length, height or branch angle. Fantech lists DBTO-200-3X150, -250-3X200 and -300-3X200 with no body dimensions. Rinnai NZ's accessories catalogue gives one rough overall size for a single BTO body; one approximate figure for one size is not enough to draw from, so it is not used.
+  - Result: spigot sizes are checked against suppliers; bodies, branch angles and plenum box sizes stay schematic. No dimension was estimated or invented.
 - Ranges taken out until someone reads the maker's page: Actron Aires, UltraSlim and Gen D, Braemar, Daikin underfloor and 18 kW+, Mitsubishi SEZ and PEA HAA / LAA, Fujitsu 18 kW+, and the other split ranges. A company can list any model itself through its company file.
 
 ## Split pipe sizes read on 18 December 2026 (evening)
