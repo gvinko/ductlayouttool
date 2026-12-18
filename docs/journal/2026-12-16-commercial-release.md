@@ -96,3 +96,26 @@ Branch `claude/remove-workbrain`, from `ccd26ea`, with `1f49054` merged in. `376
 - One effect to know: a job edited here and then restored into the old live app could still carry an older saved parts list for that app's WorkBrain button. Open and save the level there first.
 - **Pipe sizes**: document and page recorded for all 37 (`docs/equipment-sources.md`). The 19 corrected sizes are now a test here too.
 - **Codex commit `7bda8b4` is not merged.** It is on Codex's machine only; GitHub has no such commit in either repository (checked 16 and 17 Dec). Its subject, the curved flex length, was checked on its own: 120 curves were added up in 20,000 steps each and compared with the app's figure. The app is never long and at most 0.44% short (44 mm on 10 m). A browser check compares the list with the curve on the plan. When the commit is pushed, compare its tests with these and take any case not covered. Do not assume they match.
+
+---
+
+# Release candidate, 18 December 2026
+
+Branch `claude/release-candidate-20261218`, from `729a6ff` (Codex's reconciled candidate `a25bed2`, the last verified deployed baseline), with `claude/remove-workbrain` merged in. `37671a8` and `729a6ff` are both in its history unchanged. Codex's review branch `codex/release-review-20261218` is on the Dell only and not on GitHub, so it was not read; nothing in this branch overwrites `729a6ff`.
+
+Each correction was checked against `729a6ff` itself, not applied from the older patch:
+
+| Correction | State in `729a6ff` | Done here |
+| --- | --- | --- |
+| Duplicate zone airflow | Outlet on a shared wall counted in both rooms: both zones, and halved in the network split | One owner room per outlet (`ownerRoom`), used by zone check and network |
+| Explicit zero airflow | Network kept a typed 0; zone check, airflow check and run sizing turned it into neck capacity or the auto figure | `explicitFlow` everywhere. A zone with no load needs no air and is not "unknown" |
+| Auto Layout regeneration | Kept moved outlets only. Moved fittings, hand-drawn ducts on replaced parts and locked auto ducts were removed, with a one-line note at most | Listed in a warning; Select stays off until "Replace these too" is ticked |
+| Pipe length and height | Separate checks, height required (already right). A typed limit replaced the manufacturer's even when higher; panel showed one breach only | Stricter figure used and the typed one reported; both breaches shown |
+| Material quantities | 6 m and roll rules as set 17 Dec; drops on flex (Codex) | Pair-coil runs over 18 m flagged as needing joints; typed 0 m trunking kept. Roll count checked against 2,000 random jobs |
+| Backup and restore | Repeat imports skipped, ids never matched by name (Codex) | A level whose job is not in the backup is left out and counted, instead of landing in whatever local job has that number |
+| Beta access | Main and preview tags checked per address (Codex) | Gate unchanged. Setup guide corrected: a custom domain goes on the main application, not its own |
+| Touch, PDF scale, DXF | Covered by browser suites | DXF also opened with ezdxf (`tools/check-dxf.py`): no audit errors or repairs, mm, 10 m room = 10,000 units |
+
+**Tests on CI build `e46b42e`:** 153 of 153 unit tests; all 8 browser suites (commercial 19, beta 9, repair, reliability 4, drawing usability 5, branch insertion 4, backup 2, Auto Layout edge cases 4); production build by CI; no company or personal details in the built files.
+
+**Still manual** (`docs/beta-manual-checklist.md`): touch on a real tablet with gloves and in sunlight, a printed 1:100 sheet measured with a scale rule, the DXF opened in the fabricator's CAD program, restore of a real backup, and the beta site's access checks. The Cloudflare beta project still does not exist.
