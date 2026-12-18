@@ -36,7 +36,7 @@ test('Advance B field pipe outside the roll list does not invent a roll product'
 });
 
 test('unknown or unclear pipe sizes come back empty, so the app asks', () => {
-  assert.equal(unitCoil('Mitsubishi Electric MSZ-AP25VGKD2 / MUZ-AP25VGD2 2.5kW'), null); // no size read for this range yet
+  assert.equal(unitCoil('Mitsubishi Electric MSZ-XX99VGKD2 / MUZ-XX99VGD2 9.9kW'), null); // not a listed model: never guessed from a sister range
   assert.equal(PAIR_COILS[unitCoil('Daikin FDYAN125AV1 / RZA125C2V1 12.5kW')].slice(0, 13), "3/8'' x 5/8''"); // read 18 Dec 2026, PCDUAU0126 p. 26
   assert.equal(unitCoil('Choose a model'), null);
   assert.equal(findUnit('FDYAN125AV1'), null, 'two outdoor units suit it');
@@ -103,4 +103,13 @@ test('pipe sizes read from the Daikin and Mitsubishi table pages on 18 Dec 2026'
   // Mitsubishi DUCTED_BRO_AUG_2026 pp. 26-28
   assert.equal(pipe('PEAD-M60JAAD'), '1/4 x 5/8');
   assert.equal(pipe('PEA-M125GAA'), '3/8 x 5/8');
+});
+
+test('split pipe sizes read 18 Dec: Lifestyle p.10-11 and Mitsubishi MSZ-AP spec table', () => {
+  const want = {
+    ASTH22KMTD: "1/4'' x 1/2''", ASTH24KMTD: "1/4'' x 1/2''", ASTH30KMTD: "3/8'' x 5/8''", ASTH34KMTD: "3/8'' x 5/8''",
+    'MSZ-AP25VGKD2': "1/4'' x 3/8''", 'MSZ-AP42VGKD2': "1/4'' x 3/8''", 'MSZ-AP50VGKD2': "1/4'' x 1/2''", 'MSZ-AP80VGKD2': "1/4'' x 1/2''",
+  };
+  for (const [model, size] of Object.entries(want)) assert.equal(coil(model), size, model);
+  for (const r of SPLIT_RANGES) for (const x of r.units) assert.ok(x.pipe, `${x.model} has a pipe size`);
 });

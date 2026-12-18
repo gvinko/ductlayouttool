@@ -98,8 +98,13 @@ export const DUCTED_RANGES = [
 
 export const SPLIT_RANGES = [
   {
+    // Pipe sizes and limits: Fujitsu Lifestyle Range brochure FGAKMTD10/23 (J003519), p.10-11, read 18 Dec 2026.
     brand: 'Fujitsu', range: 'Lifestyle (R32)', source: 'https://www.generalairstage.com.au/residential-products/single-room-solutions/wall-mounted/lifestyle-next-range', read: READ,
-    units: [u('ASTG09KMTC', 2.5, { pipe: S }), u('ASTG12KMTC', 3.5, { pipe: S }), u('ASTH18KMTD', 5, { pipe: M }), u('ASTH22KMTD', 6), u('ASTH24KMTD', 7.1), u('ASTH30KMTD', 8.5), u('ASTH34KMTD', 9.5)],
+    units: [
+      u('ASTG09KMTC', 2.5, { pipe: S, maxLen: 20, maxRise: 15 }), u('ASTG12KMTC', 3.5, { pipe: S, maxLen: 20, maxRise: 15 }), u('ASTH18KMTD', 5, { pipe: M, maxLen: 30, maxRise: 25 }),
+      u('ASTH22KMTD', 6, { pipe: M, maxLen: 30, maxRise: 25 }), u('ASTH24KMTD', 7.1, { pipe: M, maxLen: 30, maxRise: 25 }),
+      u('ASTH30KMTD', 8.5, { pipe: L, maxLen: 50, maxRise: 30 }), u('ASTH34KMTD', 9.5, { pipe: L, maxLen: 50, maxRise: 30 }),
+    ],
   },
   {
     brand: 'Fujitsu', range: 'Comfort (R32)', source: 'https://www.generalairstage.com.au/product/set-asth09knca', read: READ,
@@ -115,6 +120,8 @@ export const SPLIT_RANGES = [
   },
   {
     brand: 'Mitsubishi Electric', range: 'MSZ-AP (R32)', source: 'https://www.mitsubishielectric.com.au/product/msz-ap25-80vgd-split-system-air-conditioner/', read: READ,
-    units: [['25', 2.5], ['35', 3.5], ['42', 4.2], ['50', 5], ['60', 6], ['71', 7.1], ['80', 7.8]].map(([m, k]) => u(`MSZ-AP${m}VGKD2`, k, { outdoor: `MUZ-AP${m}VGD2` })),
+    // Pipe sizes and limits from the page's Specifications table (Piping rows), read 18 Dec 2026.
+    units: [['25', 2.5, S, 20, 12], ['35', 3.5, S, 20, 12], ['42', 4.2, S, 20, 12], ['50', 5, M, 20, 12], ['60', 6, M, 30, 15], ['71', 7.1, M, 30, 15], ['80', 7.8, M, 30, 15]]
+      .map(([m, k, pipe, maxLen, maxRise]) => u(`MSZ-AP${m}VGKD2`, k, { outdoor: `MUZ-AP${m}VGD2`, pipe, maxLen, maxRise })),
   },
 ];

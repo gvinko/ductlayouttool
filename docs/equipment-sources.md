@@ -18,9 +18,9 @@ A figure goes in only if the maker's page or manual states it for that exact mod
 | Mitsubishi Electric PEAD-M | yes | yes | length and height, by outdoor unit | Mitsubishi Electric Australia Ducted brochure DUCTED_BRO_AUG_2026, p.26-27 |
 | Mitsubishi Electric PEA-M GAA | yes | yes | **no** (differs by outdoor unit) | same brochure, p.28 |
 | ActronAir Advance B | yes | yes | length and height | ActronAir install guide 0525-137; kW from the Advance brochure (reseller's copy) |
-| Fujitsu Lifestyle, Comfort | yes | 4 of 8 | no | General Airstage product pages |
+| Fujitsu Lifestyle, Comfort | yes | yes | Lifestyle: length and height | General Airstage product pages; Lifestyle Range brochure FGAKMTD10/23 p.10-11 |
 | Daikin Alira X (Y / W) | yes | yes | yes | Daikin specification table (reseller and NZ copies) |
-| Mitsubishi Electric MSZ-AP | yes | **no** | no | Mitsubishi Electric Australia page |
+| Mitsubishi Electric MSZ-AP | yes | yes | length and height | Mitsubishi Electric Australia product page, Specifications table, Piping rows |
 
 Physical sizes in `src/data/unitDims.js` were already read from makers' pages in October and December 2026. Entries marked `~` are taken from a sister model.
 
@@ -72,3 +72,10 @@ The live app's correction is on `plans-web`, branch `claude/pipe-size-correction
 - Part wording for grilles, boxes, dampers and similar is ordinary trade sizes, but the order and wording began in the same costing sheet. The names are stored in saved drawings. Nothing in it is a price or a customer detail.
 - Fitting body lengths and branch angles: the two suppliers' pages give collar sizes only. The drawn bodies are schematic, and say so. Get a supplier's dimension drawing before using them for fabrication.
 - Ranges taken out until someone reads the maker's page: Actron Aires, UltraSlim and Gen D, Braemar, Daikin underfloor and 18 kW+, Mitsubishi SEZ and PEA HAA / LAA, Fujitsu 18 kW+, and the other split ranges. A company can list any model itself through its company file.
+
+## Split pipe sizes read on 18 December 2026 (evening)
+
+- Fujitsu Lifestyle, brochure FGAKMTD10/23 (J003519). Page 10: ASTG09 and 12 KMTC 6.35/9.52, 20 m / 15 m; ASTH18KMTD 6.35/12.70, 30 / 25. Page 11: ASTH22 and 24 KMTD 6.35/12.70, 30 / 25; ASTH30 and 34 KMTD 9.52/15.88, 50 / 30.
+- Mitsubishi Electric MSZ-AP VGKD2 with MUZ-AP VGD2, mitsubishielectric.com.au product page, Specifications tab, "Piping" rows: 25, 35, 42 are 6.35/9.52 and 50 are 6.35/12.70 at 20 m / 12 m; 60, 71, 80 are 6.35/12.70 at 30 m / 15 m.
+
+Every unit in the beta's built-in list now has a pipe size from the maker.
