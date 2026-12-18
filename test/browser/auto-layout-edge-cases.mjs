@@ -74,6 +74,24 @@ try {
   assert.match(over.summary, /Only 6 zones/i);
   pass('seven requested zones are capped at six and the preview warns which zones were merged');
 
+  // Gerad, 19 Dec: the unit Auto Layout dropped would not move, because a diffuser sat on top of it.
+  const fourRoom = { ...baseDrawing, sketch: [room('f1', 'Family', 'Zone 1', 0, 0, 7, 5.5, 'living'), room('f2', 'Kitchen', 'Zone 1', 7.2, 0, 4.5, 4, 'living'), room('f3', 'Bed 1', 'Zone 2', 0, 5.7, 5, 4.5, 'bed'), room('f4', 'Bed 2', 'Zone 2', 5.2, 5.7, 3.2, 3.2, 'bed')] };
+  await load(fourRoom);
+  const four = await generate();
+  const fcu = four.drawing.items.find((i) => i.type === 'indoor');
+  const unit = page.locator('[data-part=indoor]').first();
+  const ub = await unit.boundingBox();
+  const top = await page.evaluate(([x, y]) => document.elementsFromPoint(x, y).map((e) => e.closest('[data-part]')?.getAttribute('data-part')).find(Boolean), [ub.x + ub.width / 2, ub.y + ub.height / 2]);
+  assert.equal(top, 'indoor', `the unit is covered by a ${top}`);
+  await page.mouse.move(ub.x + ub.width / 2, ub.y + ub.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i += 1) await page.mouse.move(ub.x + ub.width / 2 + i * 5, ub.y + ub.height / 2 + i * 4);
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const moved = (await save()).items.find((i) => i.id === fcu.id);
+  assert.ok(Math.hypot(moved.cx - fcu.cx, moved.cy - fcu.cy) > 20, 'the indoor unit drags');
+  pass('no outlet covers the indoor unit Auto Layout placed, and the unit drags');
+
   await load(noHall);
   const initial = await generate();
   const rotated = { ...initial.drawing, items: initial.drawing.items.map((i) => i.type === 'indoor' ? { ...i, rot: 90 } : i) };

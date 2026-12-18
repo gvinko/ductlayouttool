@@ -131,6 +131,23 @@ export function buildLayout(rooms, opts) {
   const outDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
   const solid = [fcu, plenum].map((i) => ({ x: i.cx, y: i.cy, r: ctx.itemBox(i) }));
   const inSolid = (p, pad) => solid.some((b) => Math.abs(p.x - b.x) < b.r.w / 2 + pad && Math.abs(p.y - b.y) < b.r.h / 2 + pad);
+  // An outlet never sits on the unit or the plenum: it would hide them and take every tap meant for them.
+  // Move it to the nearest clear spot inside its room, if there is one.
+  const clearOfUnit = (d, r) => {
+    const b = ctx.itemBox(d);
+    const pad = Math.max(b.w, b.h) / 2 + 0.2 * ppm;
+    if (!inSolid({ x: d.cx, y: d.cy }, pad)) return;
+    const inset = Math.max(b.w, b.h) / 2 + 0.1 * ppm;
+    const inRoom = (q) => q.x >= r.x1 + inset && q.x <= r.x2 - inset && q.y >= r.y1 + inset && q.y <= r.y2 - inset;
+    let best = null;
+    for (let m = 0.25; m <= 8 && !best; m += 0.25) {
+      for (let a = 0; a < 16; a += 1) {
+        const q = { x: d.cx + Math.cos((a * Math.PI) / 8) * m * ppm, y: d.cy + Math.sin((a * Math.PI) / 8) * m * ppm };
+        if (inRoom(q) && !inSolid(q, pad)) { best = q; break; }
+      }
+    }
+    if (best) Object.assign(d, { cx: best.x, cy: best.y });
+  };
   const placed = [];
   const placeMotor = (z, spigot, size) => {
     const c = centre(z);
@@ -225,8 +242,9 @@ export function buildLayout(rooms, opts) {
       const n = Math.max(1, Math.ceil(roomLps / outletCap));
       const each = roomLps / n;
       const neck = neckChoices.find((mm) => neckLps(mm) >= each) || neckChoices[neckChoices.length - 1];
-      outletSpots(r, n).forEach((p) => {
-        const d = ctx.newItem('supply', { neck: `${neck}mm` }, p);
+      outletSpots(r, n).forEach((spot) => {
+        const d = ctx.newItem('supply', { neck: `${neck}mm` }, spot);
+        clearOfUnit(d, r);
         items.push(d);
         // A bigger neck is fine (quieter); a smaller one is never offered.
         const options = neckChoices.filter((mm) => mm >= neck).map((mm) => ({ mm, cost: (mm - neck) / 30, use: (v) => { d.spec.neck = `${v}mm`; } }));
