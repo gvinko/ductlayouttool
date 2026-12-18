@@ -13,6 +13,10 @@ const L = ['3/8', '5/8'];
 const XL = ['3/8', '3/4'];
 const XXL = ['1/2', '7/8'];
 const u = (indoor, kW, extra = {}) => ({ indoor, kW, ...extra });
+const READ2 = '2026-12-18';
+// Daikin: the table pages were read as pictures, because the text copy merges cells across columns.
+const DK = 'Daikin Australia Ducted Systems brochure PCDUAU0126 (2024-2025)';
+const ME = 'Mitsubishi Electric Australia Ducted brochure DUCTED_BRO_AUG_2026';
 
 export const DUCTED_RANGES = [
   {
@@ -45,34 +49,38 @@ export const DUCTED_RANGES = [
       ...[['ARTH18KSLAP', 5], ['ARTH18KLLAP', 5]].map(([m, k]) => u(m, k, { pipe: M, maxLen: 30, maxRise: 20 })),
     ],
   },
-  // Daikin's brochure lists pipe sizes for a whole range, not model by model, so they are left out here.
   {
-    brand: 'Daikin', range: 'Inverter FDYAN (1 phase, R32)', source: 'Daikin Australia Ducted Systems brochure PCDUAU1124', read: READ,
-    units: [['50', 5], ['60', 6], ['71', 7.1], ['85', 8.5], ['100', 10], ['125', 12.5], ['140', 14], ['160', 15.5]].map(([m, k]) => u(`FDYAN${m}AV1`, k, { outdoor: `RZA${m}C2V1`, maxLen: 50 })),
+    brand: 'Daikin', range: 'Inverter FDYAN (1 phase, R32)', source: `${DK}, printed page 26`, read: READ2,
+    units: [['50', 5], ['60', 6], ['71', 7.1], ['85', 8.5], ['100', 10], ['125', 12.5], ['140', 14], ['160', 15.5]].map(([m, k]) => u(`FDYAN${m}AV1`, k, { outdoor: `RZA${m}C2V1`, pipe: Number(m) <= 60 ? M : L, maxLen: 50 })),
   },
   {
-    brand: 'Daikin', range: 'Inverter FDYAN (3 phase, R32)', source: 'Daikin Australia Ducted Systems brochure PCDUAU1124', read: READ,
-    units: [['71', 7.1], ['85', 8.5], ['100', 10], ['125', 12.5], ['140', 14], ['160', 15.5]].map(([m, k]) => u(`FDYAN${m}AV1`, k, { outdoor: `RZA${m}C2Y1`, maxLen: 50 })),
+    brand: 'Daikin', range: 'Inverter FDYAN (3 phase, R32)', source: `${DK}, printed page 27`, read: READ2,
+    units: [['71', 7.1], ['85', 8.5], ['100', 10], ['125', 12.5], ['140', 14], ['160', 15.5]].map(([m, k]) => u(`FDYAN${m}AV1`, k, { outdoor: `RZA${m}C2Y1`, pipe: L, maxLen: 50 })),
   },
   {
-    brand: 'Daikin', range: 'Premium Inverter FDYA (R32)', source: 'Daikin Australia Ducted Systems brochure PCDUAU1124', read: READ,
+    brand: 'Daikin', range: 'Premium Inverter FDYA (R32)', source: `${DK}, printed page 24`, read: READ2,
     units: [['71', 7.1], ['85', 8.5], ['100', 10], ['125', 12.5], ['140', 14], ['160', 16]].map(([m, k]) => u(`FDYA${m}AV19`, k, { outdoor: `RZAS${m}C2V1`, pipe: L, maxLen: 75 })),
   },
   {
-    brand: 'Daikin', range: 'Premium Slim-Line FBA (1 phase, R32)', source: 'Daikin Australia Ducted Systems brochure PCDUAU1124', read: READ,
-    units: [['50BA', 5, 'RZAV50C2V1'], ['60BA', 6, 'RZAV60C2V1'], ['71B', 7.1, 'RZAV71C2V1'], ['85B', 8.5, 'RZAV85C2V1'], ['100B', 10, 'RZAV100F2V1'], ['125B', 12.5, 'RZAV125F2V1'], ['140B', 14, 'RZAV140F2V1']].map(([m, k, o]) => u(`FBA${m}VMA`, k, { outdoor: o })),
+    brand: 'Daikin', range: 'Premium Slim-Line FBA (1 phase, R32)', source: `${DK}, printed page 28`, read: READ2,
+    units: [['50BA', 5, 'RZAV50C2V1'], ['60BA', 6, 'RZAV60C2V1'], ['71B', 7.1, 'RZAV71C2V1'], ['85B', 8.5, 'RZAV85C2V1'], ['100B', 10, 'RZAV100F2V1'], ['125B', 12.5, 'RZAV125F2V1'], ['140B', 14, 'RZAV140F2V1']].map(([m, k, o]) => u(`FBA${m}VMA`, k, { outdoor: o, pipe: k <= 6 ? M : L })),
   },
   {
-    brand: 'Daikin', range: 'Bulkhead FDYBA (R32)', source: 'Daikin Australia Ducted Systems brochure PCDUAU1124', read: READ,
-    units: [['25', 2.5], ['35', 3.5], ['50', 5], ['60', 6], ['71', 7.1]].map(([m, k]) => u(`FDYBA${m}AV1`, k, { outdoor: `RZAC${m}G2V1` })),
+    brand: 'Daikin', range: 'Bulkhead FDYBA (R32)', source: `${DK}, printed page 30`, read: READ2,
+    units: [['25', 2.5, 20], ['35', 3.5, 20], ['50', 5, 30], ['60', 6, 30], ['71', 7.1, 30]].map(([m, k, len]) => u(`FDYBA${m}AV1`, k, { outdoor: `RZAC${m}G2V1`, pipe: k < 5 ? S : M, maxLen: len })),
   },
   {
-    brand: 'Mitsubishi Electric', range: 'PEAD-M Low Profile (R32)', source: 'https://www.mitsubishielectric.com.au/product/pead-m-jaad-ducted-air-conditioner/', read: READ,
-    units: [['50', 5, 'SUZ-M50VAD-A'], ['60', 6, 'SUZ-M60VAD-A'], ['71', 7.1, 'SUZ-M71VAD-A'], ['71', 7.1, 'PUZ-ZM71VHA-A'], ['100', 10, 'PUZ-M100VKA'], ['125', 12, 'PUZ-M125VKA'], ['140', 14, 'PUZ-M140VKA'], ['100', 10, 'PUZ-ZM100VKA-A'], ['125', 12.5, 'PUZ-ZM125VKA-A'], ['140', 14, 'PUZ-ZM140VKA-A'], ['100', 10, 'PUZ-ZM100YKA-A'], ['125', 12.5, 'PUZ-ZM125YKA-A'], ['140', 14, 'PUZ-ZM140YKA-A']].map(([m, k, o]) => u(`PEAD-M${m}JAAD`, k, { outdoor: o })),
+    brand: 'Mitsubishi Electric', range: 'PEAD-M Low Profile (R32)', source: `${ME}, printed pages 26-27`, read: READ2,
+    units: [['50', 5, 'SUZ-M50VAD-A'], ['60', 6, 'SUZ-M60VAD-A'], ['71', 7.1, 'SUZ-M71VAD-A'], ['71', 7.1, 'PUZ-ZM71VHA-A'], ['100', 10, 'PUZ-M100VKA'], ['125', 12, 'PUZ-M125VKA'], ['140', 14, 'PUZ-M140VKA'], ['100', 10, 'PUZ-ZM100VKA-A'], ['125', 12.5, 'PUZ-ZM125VKA-A'], ['140', 14, 'PUZ-ZM140VKA-A'], ['100', 10, 'PUZ-ZM100YKA-A'], ['125', 12.5, 'PUZ-ZM125YKA-A'], ['140', 14, 'PUZ-ZM140YKA-A']].map(([m, k, o]) => u(`PEAD-M${m}JAAD`, k, {
+      outdoor: o,
+      pipe: m === '50' ? M : m === '60' ? ['1/4', '5/8'] : L,
+      ...(o.startsWith('SUZ') ? { maxLen: 30, maxRise: 30 } : o.startsWith('PUZ-M') ? { maxLen: 55, maxRise: 30 } : o.startsWith('PUZ-ZM71') ? { maxLen: 50, maxRise: 30 } : { maxLen: 75, maxRise: 30 }),
+    })),
   },
   {
-    brand: 'Mitsubishi Electric', range: 'PEA-M GAA Ceiling Concealed (R32)', source: 'https://www.mitsubishielectric.com.au/wp-content/uploads/2026/08/Ducted-Air-Conditioning-Brochure-2026-08.pdf', read: READ,
-    units: [['100', 10], ['125', 12.5], ['140', 14]].map(([m, k]) => u(`PEA-M${m}GAA`, k)),
+    // Every outdoor unit on the page takes the same pipe, so the size holds whichever is paired. Limits differ by outdoor unit, so they are left out.
+    brand: 'Mitsubishi Electric', range: 'PEA-M GAA Ceiling Concealed (R32)', source: `${ME}, printed page 28`, read: READ2,
+    units: [['100', 10], ['125', 12.5], ['140', 14]].map(([m, k]) => u(`PEA-M${m}GAA`, k, { pipe: L })),
   },
   {
     brand: 'ActronAir', range: 'Advance B (1 phase, R32)', source: 'https://docs.actronair.com.au/wp-content/uploads/0525-137-ICG-OD-Advance-B-R-32.pdf', read: READ,

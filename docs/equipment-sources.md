@@ -11,10 +11,12 @@ A figure goes in only if the maker's page or manual states it for that exact mod
 | Range | kW | Pipe | Limits | Source |
 | --- | --- | --- | --- | --- |
 | Fujitsu High Static, HP, 3 phase, Slimline, Bulkhead (27 units) | yes | yes | length and height | General Airstage Australia range pages |
-| Daikin FDYA | yes | yes | length | Daikin Australia Ducted brochure PCDUAU1124 (read from a reseller's copy) |
-| Daikin FDYAN | yes | **no** | length | same brochure: pipe sizes are given for the range, not per model |
-| Daikin FBA, FDYBA | yes | **no** | **no** | same |
-| Mitsubishi Electric PEAD-M, PEA-M GAA | yes | **no** | **no** | Mitsubishi Electric Australia page and 2026-08 brochure |
+| Daikin FDYA | yes | yes | length | Daikin Australia Ducted Systems brochure PCDUAU0126 (2024-2025), p.24 (reseller's copy, read 18 Dec 2026) |
+| Daikin FDYAN | yes | yes | length | same brochure, p.26 (single phase) and p.27 (three phase) |
+| Daikin FBA | yes | yes | **no** | same brochure, p.28-29 |
+| Daikin FDYBA | yes | yes | length | same brochure, p.30 |
+| Mitsubishi Electric PEAD-M | yes | yes | length and height, by outdoor unit | Mitsubishi Electric Australia Ducted brochure DUCTED_BRO_AUG_2026, p.26-27 |
+| Mitsubishi Electric PEA-M GAA | yes | yes | **no** (differs by outdoor unit) | same brochure, p.28 |
 | ActronAir Advance B | yes | yes | length and height | ActronAir install guide 0525-137; kW from the Advance brochure (reseller's copy) |
 | Fujitsu Lifestyle, Comfort | yes | 4 of 8 | no | General Airstage product pages |
 | Daikin Alira X (Y / W) | yes | yes | yes | Daikin specification table (reseller and NZ copies) |
@@ -23,6 +25,20 @@ A figure goes in only if the maker's page or manual states it for that exact mod
 Physical sizes in `src/data/unitDims.js` were already read from makers' pages in October and December 2026. Entries marked `~` are taken from a sister model.
 
 Branch take-off sizes (`src/data/fittingSizes.js`) come from two suppliers' public size lists.
+
+## Pipe sizes read on 18 December 2026
+
+Daikin's table pages were read as page images, because the text copy of the brochure merges cells across model columns. Sizes, liquid x gas:
+
+- FDYA71-160: 3/8 x 5/8 (p.24).
+- FDYAN single phase: 50 and 60 are 1/4 x 1/2; 71-160 are 3/8 x 5/8 (p.26). Three phase 71-160: 3/8 x 5/8 (p.27).
+- FBA: 50 and 60 are 1/4 x 1/2; the rest are 3/8 x 5/8 (p.28-29).
+- FDYBA: 25 and 35 are 1/4 x 3/8; 50, 60 and 71 are 1/4 x 1/2 (p.30).
+- PEAD-M: 50 is 1/4 x 1/2, 60 is 1/4 x 5/8, 71-140 are 3/8 x 5/8 (p.26-27). PEA-M GAA 100-140: 3/8 x 5/8 (p.28).
+
+Limitations recorded with each unit: PEAD-M maximum length and height depend on the outdoor unit (SUZ 30 m / 30 m; PUZ-M 55 / 30; PUZ-ZM71 50 / 30; other PUZ-ZM 75 / 30). PEA-M200 and 250 need a 25.4 mm gas line at 50 m or more; they are not in this list.
+
+Still unverified and left blank: Daikin underfloor (FDYUA, FDYUAN, not in the brochure), Mitsubishi SEZ-M (the app's name DA3 does not match the brochure's DA(L)), and the ranges listed as taken out below.
 
 ## Errors found in the old pipe table
 

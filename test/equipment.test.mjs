@@ -36,7 +36,8 @@ test('Advance B field pipe outside the roll list does not invent a roll product'
 });
 
 test('unknown or unclear pipe sizes come back empty, so the app asks', () => {
-  assert.equal(unitCoil('Daikin FDYAN125AV1 / RZA125C2V1 12.5kW'), null);
+  assert.equal(unitCoil('Mitsubishi Electric MSZ-AP25VGKD2 / MUZ-AP25VGD2 2.5kW'), null); // no size read for this range yet
+  assert.equal(PAIR_COILS[unitCoil('Daikin FDYAN125AV1 / RZA125C2V1 12.5kW')].slice(0, 13), "3/8'' x 5/8''"); // read 18 Dec 2026, PCDUAU0126 p. 26
   assert.equal(unitCoil('Choose a model'), null);
   assert.equal(findUnit('FDYAN125AV1'), null, 'two outdoor units suit it');
 });
@@ -85,4 +86,21 @@ const CORRECTED = {
 test('old drawings naming any of the 19 wrongly sized units get the maker’s size', () => {
   assert.equal(Object.keys(CORRECTED).length, 19);
   for (const [model, want] of Object.entries(CORRECTED)) assert.equal(coil(model)?.replace(/'/g, ''), want, model);
+});
+
+test('pipe sizes read from the Daikin and Mitsubishi table pages on 18 Dec 2026', async () => {
+  const { DUCTED_RANGES } = await import('../src/data/equipment.js');
+  const pipe = (indoor, outdoor) => DUCTED_RANGES.flatMap((r) => r.units).find((x) => x.indoor === indoor && (!outdoor || x.outdoor === outdoor))?.pipe?.join(' x ');
+  // Daikin PCDUAU0126 pp. 24-30
+  assert.equal(pipe('FDYAN50AV1'), '1/4 x 1/2');
+  assert.equal(pipe('FDYAN85AV1', 'RZA85C2V1'), '3/8 x 5/8');
+  assert.equal(pipe('FDYAN125AV1', 'RZA125C2Y1'), '3/8 x 5/8');
+  assert.equal(pipe('FDYAN160AV1', 'RZA160C2V1'), '3/8 x 5/8');
+  assert.equal(pipe('FBA60BAVMA'), '1/4 x 1/2');
+  assert.equal(pipe('FBA125BVMA'), '3/8 x 5/8');
+  assert.equal(pipe('FDYBA35AV1'), '1/4 x 3/8');
+  assert.equal(pipe('FDYBA71AV1'), '1/4 x 1/2');
+  // Mitsubishi DUCTED_BRO_AUG_2026 pp. 26-28
+  assert.equal(pipe('PEAD-M60JAAD'), '1/4 x 5/8');
+  assert.equal(pipe('PEA-M125GAA'), '3/8 x 5/8');
 });
