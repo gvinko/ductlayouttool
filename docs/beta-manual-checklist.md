@@ -50,7 +50,7 @@ Do it on the beta address, on the tablet or phone you use on site and on a compu
 ## Access
 - [ ] **Sign in with an approved email. `/version.json` shows the commit you approved**
 - [ ] **Sign in with an email that is not on the list: refused**
-- [ ] **Every address in `docs/beta-access.md` refuses you when signed out** (main address, files and three preview addresses already checked; still to do: one numbered deployment address)
+- [ ] **Every address in `docs/beta-access.md` refuses you when signed out** (19 Dec read-only audit: all 28 numbered deployments, main address and four aliases passed 297 sampled checks; exact signed-in deployed bundle paths still to confirm)
 - [ ] Remove a test address and revoke it: refused on the next visit
 
 ## Before inviting testers

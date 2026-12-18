@@ -38,3 +38,19 @@ What it cannot do: wipe a copy already saved on their device. The app works with
 ## Public release later
 
 Set `BETA_ACCESS=public`. Nothing else turns the gate off.
+
+## Repeatable signed-out audit (read-only)
+
+In the Pages dashboard, record the current production commit and copy **every** numbered deployment URL from the deployment inventory (including older deployments). Add the main address and known branch aliases. From a clean checkout, run the anonymous check with Node 22:
+
+```sh
+node tools/check-beta-access.mjs https://YOUR-TEAM.cloudflareaccess.com \
+  https://ductplanner-beta.pages.dev \
+  https://YOUR-DEPLOYMENT.ductplanner-beta.pages.dev \
+  https://claude-commercial-release.ductplanner-beta.pages.dev \
+  --asset=/assets/ACTUAL-BUNDLE.js
+```
+
+Replace the placeholders with the real values and include all inventory addresses; add additional `--asset=` arguments for bundle paths from the approved deployment's manifest. The tool probes the start page, index, version, worker, manifest, icon and licence notice on every supplied address. All requests are anonymous, redirects are not followed, and neither response bodies nor redirect tokens are written to the report. An exact redirect to the expected Access login or the app's explicit no-store invitation-only refusal passes. A successful anonymous response fails; other redirects, missing pages, timeouts and generic errors are inconclusive and also return a non-zero exit code. Save the JSON report privately with the deployment inventory and rerun after a release.
+
+This does not replace signed-in approval, expired/revoked session checks, the exact deployed asset manifest, or physical device tests. A bundle name from GitHub's CI build may differ from the Cloudflare build, so label that as a sample rather than proof of the exact deployed asset. Do not change Access policies just to make the check pass.

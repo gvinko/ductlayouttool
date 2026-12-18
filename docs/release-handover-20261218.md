@@ -1,5 +1,11 @@
 # Release handover, 18 December 2026 (evening update)
 
+## Status verified 19 December 2026 (supersedes deployment status below)
+
+Cloudflare Pages reports a successful canonical beta deployment of `b453bc44f7abe2c5094005f199deb0c8a65d8cc0`, which is the tip of both `claude/commercial-release` and `claude/release-final-20261218`. The separate public app serves `091086e6bc70`. No deployment or policy was changed during this review.
+
+The new read-only anonymous audit (see `docs/beta-access.md`) covered all 28 numbered deployment URLs in the Pages inventory, the main beta address and four known aliases. All 297 sampled requests redirected to the configured Access sign-in; no anonymous success responses. This includes two representative JavaScript/CSS paths from the matching CI build, not the exact private Cloudflare manifest. Signed-in version and approved/unapproved identity, expiry and revocation, exact deployed bundle paths, and the physical-device/real-backup checklist still need acceptance. Do not invite external testers on the basis of this result alone.
+
 ## Where things stand
 
 - **Release:** branch `claude/release-final-20261218`, commit `af4175b`. Two commits on top of `d3e788d`: Fujitsu Lifestyle and Mitsubishi MSZ-AP pipe sizes and limits from the makers' tables (every built-in split now has a maker's size), and a two-storey browser suite. Data and tests only: the access gate, `functions/`, headers and storage are unchanged.
