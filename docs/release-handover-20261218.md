@@ -12,10 +12,10 @@ The release is branch `claude/release-final-20261218`, commit `b50c355`. It is 8
 To deploy, with Gerad's go-ahead only:
 
 ```sh
-git push origin b50c355:claude/commercial-release
+git push origin claude/release-final-20261218:claude/commercial-release
 ```
 
-Cloudflare then rebuilds the beta. Afterwards, check that `/version.json` shows `b50c355` while signed in, and that every address still refuses you when signed out.
+The branch tip is `6dd9f4d`, which differs from the tested `b50c355` only in documents. Cloudflare then rebuilds the beta. Afterwards, check that `/version.json` shows the new commit while signed in, and that every address still refuses you when signed out.
 
 Nothing here touches the live app, `plans-web`, either `main` branch or repository visibility.
 
