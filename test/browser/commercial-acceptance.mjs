@@ -266,7 +266,7 @@ try {
 
   // ---- Schedules and exports ----
   const [dxf] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+Shift+E')]);
-  const text = readFileSync(await dxf.path(), 'utf8');
+  const text = (await dxf.saveAs(`${out}/commercial-export.dxf`), readFileSync(`${out}/commercial-export.dxf`, 'utf8'));
   assert.ok(text.includes('EQUIP') && text.includes('DUCT-FLEX') && !/NaN|Infinity/.test(text));
   pass('DXF export has the fitting outlines and curved ducts, with no bad numbers');
 
@@ -303,7 +303,7 @@ try {
   const curves = await page.evaluate(() => [...document.querySelectorAll('svg path[stroke="transparent"]')].map((q) => { const L = q.getTotalLength(); const s = q.getPointAtLength(0); const e = q.getPointAtLength(L); return { L, chord: Math.hypot(e.x - s.x, e.y - s.y) }; }));
   assert.equal(curves.length, 3);
   const listed = [];
-  for (const size of ['16"', '14"', '10"']) listed.push(Number((await page.locator('aside tr', { hasText: `Flex duct R1.0 — ${size}` }).innerText()).match(/([\d.]+) m drawn over 1 run/)[1]));
+  for (const size of ['16"', '14"', '10"']) listed.push(Number((await page.locator('aside tr', { hasText: `Flex duct R1.0 — ${size}` }).innerText()).match(/([\d.]+) m (?:drawn|incl. entered drops) over 1 run/)[1]));
   curves.forEach(({ L, chord }, i) => {
     assert.ok(Math.abs(listed[i] - L / PPM) < 0.06, `duct ${i + 1}: ${listed[i]} m listed, ${L / PPM} m on the plan`);
     assert.ok(L >= chord);

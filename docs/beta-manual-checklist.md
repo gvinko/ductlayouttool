@@ -18,10 +18,14 @@ Do it on the beta address, on the tablet or phone you use on site and on a compu
 - [ ] **Draw rooms, run Auto Layout: no `!` on any duct, no tight bends, outlets where you would accept them**
 - [ ] **The suggested unit is one you would quote. Compare with your own load figure**
 - [ ] Move two outlets, run it again: they stay
+- [ ] **Lock a point on an auto duct, or draw a duct to an auto fitting, then run Auto Layout again: it warns, and nothing goes until you tick "Replace these too"**
+- [ ] Put an outlet on the wall between two rooms in different zones: Checks counts it in one zone only
+- [ ] Type 0 L/s on an outlet: Checks treats it as closed, not as a full outlet
 - [ ] Change a duct size by hand: airflow figures do not change
 - [ ] Flip and rotate a BTO: the ducts stay joined
 - [ ] **Read the parts list against the drawing. Compare the 6 m lengths with what you would order for that job**
 - [ ] **Pick your usual unit and check the pipe size against its manual. Where it says "size unknown", pick it on the run**
+- [ ] Type a max pipe length above the manual's on a listed unit: Checks warns and uses the manual's figure
 - [ ] Switch Clean and CAD: same parts, same sizes
 
 ## Scaled printing

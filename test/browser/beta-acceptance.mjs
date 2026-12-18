@@ -154,7 +154,7 @@ try {
 
   // ---- DXF is full size in millimetres ----
   const [dxf] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+Shift+E')]);
-  const lines = readFileSync(await dxf.path(), 'utf8').split(/\r?\n/);
+  const lines = (await dxf.saveAs(`${out}/beta-export.dxf`), readFileSync(`${out}/beta-export.dxf`, 'utf8')).split(/\r?\n/);
   assert.equal(lines[lines.indexOf('$INSUNITS') + 2].trim(), '4');
   const xs = [];
   for (let i = 0; i < lines.length - 1; i += 2) if (/^\s*1[01]$/.test(lines[i])) xs.push(Math.round(Number(lines[i + 1])));

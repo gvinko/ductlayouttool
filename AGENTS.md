@@ -231,3 +231,13 @@ Owner: Gerad. He's an HVAC sales and design engineer, not a programmer. Keep rep
 
 - The WorkBrain link is gone, not switched off: no button, address setting, launch link, job number or saved parts list. Don't add it back. A company file or old job that still carries `takeoffUrl`, `wbJobId_c`, `wbJobRef_c` or `bom_c` opens as normal: the first is dropped, the others are ignored and left in the record. `test/companyProfile.test.mjs` fails if any of it returns to the code.
 - Flex length is measured along the curve (`run.pts`), within half a percent of the true curve (`test/flexRoute.test.mjs`). Never measure `run.flat` or the straight line.
+
+## Release candidate corrections (18 Dec 2026)
+
+- One room per outlet: `ownerRoom` in `src/lib/zoneAirflow.js` (strictly inside, then smaller room, then first drawn). Use it wherever an outlet is matched to a room. Never `rooms.find` or `filter` on an inclusive box: an outlet on a shared wall was counted in two zones.
+- A typed L/s of 0 is a real figure (a closed outlet, a run carrying nothing). Read typed figures with `explicitFlow` from `src/lib/airflow.js`; never `Number(x) > 0` as a test for "typed".
+- Auto Layout regeneration: `src/lib/autoRegen.js` lists hand-drawn ducts, locked auto ducts and moved fittings it would remove. The preview will not accept until the designer ticks "Replace these too". Keep it that way.
+- Pipe limits typed on a run can only make the manufacturer's limit stricter (`pipeRun(conn, metres, type, listed)`).
+- Restore never brings in a level whose job is not in the backup (`summary.orphans`).
+- `tools/check-dxf.py file.dxf` opens exported DXF with ezdxf and fails on audit errors, repairs or bad numbers. The beta and commercial browser suites save their DXF to the evidence folder.
+
