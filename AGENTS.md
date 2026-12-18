@@ -241,3 +241,7 @@ Owner: Gerad. He's an HVAC sales and design engineer, not a programmer. Keep rep
 - Restore never brings in a level whose job is not in the backup (`summary.orphans`).
 - `tools/check-dxf.py file.dxf` opens exported DXF with ezdxf and fails on audit errors, repairs or bad numbers. The beta and commercial browser suites save their DXF to the evidence folder.
 
+## Beta release (18 Dec 2026)
+
+- The beta site `ductplanner-beta` exists and deploys `claude/commercial-release`. Moving that branch deploys the beta: only with Gerad's go-ahead. Handover: `docs/release-handover-20261218.md`.
+- Ducted pipe sizes for Daikin FDYA/FDYAN/FBA/FDYBA and Mitsubishi PEAD-M/PEA-M GAA come from the brochure table pages named in `src/data/equipment.js`. Daikin's text copy merges cells: read its table pages as images.

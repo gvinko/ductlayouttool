@@ -118,4 +118,12 @@ Each correction was checked against `729a6ff` itself, not applied from the older
 
 **Tests on CI build `e46b42e`:** 153 of 153 unit tests; all 8 browser suites (commercial 19, beta 9, repair, reliability 4, drawing usability 5, branch insertion 4, backup 2, Auto Layout edge cases 4); production build by CI; no company or personal details in the built files.
 
-**Still manual** (`docs/beta-manual-checklist.md`): touch on a real tablet with gloves and in sunlight, a printed 1:100 sheet measured with a scale rule, the DXF opened in the fabricator's CAD program, restore of a real backup, and the beta site's access checks. The Cloudflare beta project still does not exist.
+**Still manual** (`docs/beta-manual-checklist.md`): touch on a real tablet with gloves and in sunlight, a printed 1:100 sheet measured with a scale rule, the DXF opened in the fabricator's CAD program, restore of a real backup, and the beta site's access checks. (Corrected 18 Dec: the beta project `ductplanner-beta` does exist, behind Cloudflare Access. See below.)
+
+## Final release preparation, 18 December 2026
+
+- The beta site exists at `ductplanner-beta.pages.dev`, production branch `claude/commercial-release` (`729a6ff`). Signed out, five addresses go to the Access sign-in, through `echoair.cloudflareaccess.com`.
+- Branch `claude/release-final-20261218`, `b50c355`: the release candidate plus Daikin and Mitsubishi ducted pipe sizes read from the table pages. 154 unit tests and all 8 browser suites pass on CI build `651357c`.
+- Deploying is one fast-forward push of `b50c355` to `claude/commercial-release`, waiting for Gerad. Steps, results and the open items: `docs/release-handover-20261218.md`.
+- `plans-web` `claude/pipe-size-correction` (`8a8035c`): 118 of 233 pair-coil sizes checked, 47 corrected, 5 left blank where no coil matches. Not merged.
+- Fitting bodies stay illustrative: supplier sheets give collar sizes only.
