@@ -40,7 +40,7 @@ Do it on the beta address, on the tablet or phone you use on site and on a compu
 ## Saving
 - [ ] **Draw, save, close the browser fully, reopen: all there**
 - [ ] Turn on flight mode, close the app, open it again: it starts, and saves
-- [ ] Two levels in one job: each keeps its own drawing
+- [ ] Two levels in one job on a real double-storey plan: each keeps its own drawing (a synthetic two-storey house passes automatically)
 
 ## Backup and restore
 - [ ] **Back up in the app you use now. Restore that zip into the beta. Open five old jobs and compare: same layout, sizes and photos**
@@ -48,7 +48,14 @@ Do it on the beta address, on the tablet or phone you use on site and on a compu
 - [ ] **On another computer: restore, and check jobs, plans, photos, company details and My parts**
 
 ## Access
-- [ ] **Every address in `docs/beta-access.md` refuses you when signed out**
+- [ ] **Sign in with an approved email. `/version.json` shows the commit you approved**
+- [ ] **Sign in with an email that is not on the list: refused**
+- [ ] **Every address in `docs/beta-access.md` refuses you when signed out** (main address, files and three preview addresses already checked; still to do: one numbered deployment address)
 - [ ] Remove a test address and revoke it: refused on the next visit
+
+## Before inviting testers
+- [ ] Feedback email filled in `docs/tester-guide.md`
+- [ ] Liability clause in the beta terms reviewed by a lawyer
+- [ ] Decide whether testers may see `echoair` in the sign-in address (Access team name)
 
 Signed off by: ____________  Date: ________  Version (from `/version.json`): ________

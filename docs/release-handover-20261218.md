@@ -1,4 +1,49 @@
-# Release handover, 18 December 2026
+# Release handover, 18 December 2026 (evening update)
+
+## Where things stand
+
+- **Release:** branch `claude/release-final-20261218`, commit `af4175b`. Two commits on top of `d3e788d`: Fujitsu Lifestyle and Mitsubishi MSZ-AP pipe sizes and limits from the makers' tables (every built-in split now has a maker's size), and a two-storey browser suite. Data and tests only: the access gate, `functions/`, headers and storage are unchanged.
+- **Beta site:** `claude/commercial-release` is at `d3e788d`. Another session moved it there at 16:58 on 18 Dec, so the beta has most likely rebuilt from `d3e788d`. This could not be confirmed signed out. `af4175b` is **not deployed**. To deploy, with Gerad's go-ahead only: `git push origin claude/release-final-20261218:claude/commercial-release`.
+- `main`, `plans-web` `main`, repository visibility and tester invitations: untouched.
+
+## Tests on the CI build of af4175b (run 18 Dec, evening)
+
+| Check | Result |
+| --- | --- |
+| Unit tests | 155 of 155 |
+| commercial-acceptance (four-bedroom house) | 19 PASS lines, ALL PASSED |
+| beta-acceptance (print scale measured with poppler) | 9, ALL PASSED |
+| two-storey-acceptance (new) | 7, ALL PASSED |
+| auto-layout-edge-cases | 4, ALL PASSED |
+| drawing-usability-smoke | 5 |
+| branch-insertion-smoke | 4 |
+| reliability-smoke (offline, 12 levels, PDF) | 4 |
+| backup-acceptance | 2 |
+| repair-acceptance | 1 |
+| DXF audit (ezdxf, `tools/check-dxf.py`) | both exports OK, units mm |
+| `npm audit` | 0 vulnerabilities |
+| Bundle search for Echo, Gerad, Smeaton, WorkBrain | none found |
+
+Counts are PASS lines printed by each suite on this run; the earlier table below counted differently for some suites.
+
+Signed out, in a separate cloud browser: `/`, `/index.html`, `/version.json`, `/sw.js`, `/manifest.webmanifest`, `/favicon.svg` and the `claude-commercial-release`, `claude-release-final-20261218` and `claude-release-candidate-20261218` preview addresses all go to the Cloudflare Access sign-in. Not checked: a hashed deployment address, and a sign-in with an approved email (needs Gerad).
+
+## Fittings, rechecked
+
+Simx's BTO sheet names spigots A, B and C and lists spigot sizes, with no body dimensions. Fantech's DBTO list has none either. Rinnai NZ gives one rough overall size for one BTO, which is not enough to draw from. Bodies stay schematic; nothing was estimated.
+
+## Live app pipe sizes (separate approval)
+
+`plans-web` branch `claude/pipe-size-correction`, now `c389703`: 125 of 233 checked, 51 corrected, 5 withheld, 107 unchecked. 80 of 80 unit tests pass. Browser suites on the CI build of `2ec9523`: reliability, drawing usability and branch insertion pass. The pipe-size suite used MSZ-AP71 as its "unchecked" example; that unit is now checked, so the example moved to MSZ-AP20 in `c389703` and the suite passes. Not merged.
+
+## New documents
+
+- `docs/tester-guide.md`: what testers do and how to report. Gerad fills in the feedback email before inviting anyone.
+- `docs/beta-manual-checklist.md`: updated.
+
+---
+
+# Earlier handover, 18 December 2026 (afternoon)
 
 ## What goes to the beta
 
