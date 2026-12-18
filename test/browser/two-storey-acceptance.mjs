@@ -63,6 +63,7 @@ try {
   await page.getByPlaceholder('Customer name').fill(JOB);
   await page.getByPlaceholder('Suburb').fill('Synthetic');
   await page.getByRole('button', { name: 'New project', exact: true }).click();
+  await page.getByRole('button', { name: new RegExp(`^${JOB}`) }).first().waitFor();
   const openJob = async () => {
     await page.goto(base);
     await page.getByRole('button', { name: new RegExp(`^${JOB}`) }).first().click();
