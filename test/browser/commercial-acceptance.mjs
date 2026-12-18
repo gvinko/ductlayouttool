@@ -95,6 +95,9 @@ try {
     connections: [flex('c1', 400, 'plen', 'sa2', 'b', 'w'), flex('c2', 350, 'b', 'e', 'd1', 'n'), flex('c3', 250, 'b', 's', 'd2', 'n')],
   };
   await load(fixture);
+  const cleanWidths = () => page.locator('[data-clean-duct]').evaluateAll((groups) => Object.fromEntries(groups.map((g) => [g.dataset.cleanDuct, Number([...g.querySelectorAll('path')].at(-1).getAttribute('stroke-width'))])));
+  const widths = await cleanWidths();
+  assert.deepEqual(widths, { c1: 400 / 1000 * PPM, c2: 350 / 1000 * PPM, c3: 250 / 1000 * PPM });
   await shot('01-bto-and-plenum');
   const bto = part('BTO1 BTO');
   await bto.click();
@@ -105,6 +108,7 @@ try {
   assert.notEqual(Buffer.compare(before, await page.locator('[data-part=bto]').screenshot()), 0);
   d = await save();
   assert.equal(d.items.find((i) => i.id === 'b').flipY, true);
+  assert.deepEqual(await cleanWidths(), widths, 'flip does not change the matched duct widths');
   assert.deepEqual(d.connections.map((c) => [c.id, c.size, c.from, c.to]), fixture.connections.map((c) => [c.id, c.size, c.from, c.to]));
   assert.deepEqual(d.items.filter((i) => i.type === 'supply').map((i) => i.airflow), [180, 120]);
   pass('flipping keeps every connection, duct size and airflow');
@@ -135,6 +139,14 @@ try {
   assert.equal(d.items.find((i) => i.id === 'b').fit.s, 250);
   assert.equal(d.connections.find((c) => c.id === 'c3').size, 250);
   pass('custom sizes and angles save; collars can take the duct size without changing the duct');
+  assert.deepEqual(await cleanWidths(), widths, 'Match duct restores the correct drawn collar width');
+  const unmatched = { ...fixture, connections: fixture.connections.map((c) => c.id === 'c3' ? { ...c, size: 200 } : c) };
+  await load(unmatched);
+  assert.equal((await cleanWidths()).c3, 200 / 1000 * PPM * 0.32, 'a mismatched branch keeps its actual thin duct; never fake a match');
+  const double = { ...fixture, items: fixture.items.map((i) => i.id === 'b' ? { ...i, type: 'dbto', spec: { size: '16 / 14 / 10 / 8' }, flipX: true, flipY: true, rot: 90 } : i), connections: fixture.connections.map((c) => c.id === 'c3' ? { ...c, size: 200, from: { itemId: 'b', portId: 'n' } } : c) };
+  await load(double);
+  assert.deepEqual(await cleanWidths(), { ...widths, c3: 200 / 1000 * PPM });
+  pass('matched BTO and DBTO duct widths follow their own size; flipped ports and mismatches stay honest');
 
   // ---- Routing ----
   await load(fixture);
@@ -192,8 +204,40 @@ try {
       room('r5', 'Hall', 'Zone 2', 4.7, 3.6, 11, 1.3, 'hall'), room('r6', 'Family', 'Zone 3', 7.5, 9.6, 8.2, 5.2, 'living'), room('r7', 'Lounge', 'Zone 4', 0, 9.6, 5, 5.2, 'living'),
     ],
   };
-  await load(house);
   const openAuto = () => page.getByTitle('Heat load by room and an automatic duct layout').click();
+  const drawn = { id: 'drawn-unit', type: 'indoor', cx: 510, cy: 410, rot: 90, spec: {} };
+  await load({ ...house, items: [drawn] });
+  await page.getByLabel('Run material').selectOption('sheet');
+  await openAuto();
+  await page.getByText('Suggested unit for the design load:', { exact: false }).waitFor();
+  const selectUnit = page.getByLabel('Indoor unit to use');
+  const selectedModel = await selectUnit.inputValue();
+  assert.ok(/kW/i.test(selectedModel));
+  await page.getByText('Manual run material selected: Sheet metal.', { exact: false }).waitFor();
+  await page.getByRole('button', { name: 'Generate options' }).click();
+  await page.getByText('Replaces drawn indoor unit model with', { exact: false }).waitFor();
+  await page.getByText('Suggested layout material: Flex · Manual run selection: Sheet metal (Auto Layout generates flex only)', { exact: true }).waitFor();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  d = await save();
+  assert.equal(d.items.length, 1, 'cancel must not add parts');
+  assert.equal(d.items[0].id, drawn.id);
+  assert.ok(!d.items[0].spec.model, 'cancel must not replace the drawn unit');
+  await openAuto();
+  await page.getByRole('button', { name: 'Generate options' }).click();
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  d = await save();
+  const units = d.items.filter((i) => i.type === 'indoor');
+  assert.equal(units.length, 1);
+  assert.equal(units[0].id, drawn.id);
+  assert.deepEqual([units[0].cx, units[0].cy, units[0].rot], [drawn.cx, drawn.cy, drawn.rot]);
+  assert.equal(units[0].spec.model, selectedModel);
+  assert.ok(d.connections.length && d.connections.every((c) => !c.material && c.flow));
+  await openAuto();
+  assert.equal(await page.getByLabel('Indoor unit to use').inputValue(), '', 'a modelled unit defaults to keep');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  pass('pre-drawn unit shows recommendation, can select a model without moving or duplicating it, cancel is safe, and material is truthful');
+  await load(house);
   await openAuto();
   await page.getByText('Design load').waitFor();
   await shot('06-auto-layout-dialog');
