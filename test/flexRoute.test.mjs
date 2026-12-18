@@ -52,3 +52,49 @@ test('ports facing away still give a finite route, and flatten stays within tole
   pts.forEach((p) => assert.ok(nearestOnRoute(p, f).d <= 3.01));
   assert.ok(flexRoute({ x: 5, y: 5, ...E }, { x: 5, y: 5, ...W }, [], 10).length >= 1);
 });
+
+// The length that is ordered comes from the sampled points. Check it against the true curve: rebuild each
+// cubic from four of its points, confirm the rest lie on it, then add it up in 20,000 steps.
+function trueLength(p) {
+  const n = p.length - 1;
+  const ctrl = ['x', 'y'].map((k) => {
+    const [a, b, c, d] = [p[0][k], p[n / 3][k], p[(2 * n) / 3][k], p[n][k]];
+    const u = 27 * b - 8 * a - d; // 12 c1 + 6 c2
+    const v = 27 * c - a - 8 * d; // 6 c1 + 12 c2
+    return [a, (2 * u - v) / 18, (2 * v - u) / 18, d];
+  });
+  const at = (t) => ctrl.map(([a, b, c, d]) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d);
+  p.forEach((q, i) => { const [x, y] = at(i / n); assert.ok(Math.hypot(x - q.x, y - q.y) < 1e-6); });
+  let sum = 0;
+  let was = at(0);
+  for (let i = 1; i <= 20000; i += 1) { const now = at(i / 20000); sum += Math.hypot(now[0] - was[0], now[1] - was[1]); was = now; }
+  return sum;
+}
+
+test('curved duct length follows the curve, within half a percent, in every direction', () => {
+  let worst = 0;
+  let curved = 0;
+  for (let turn = 0; turn < 360; turn += 15) for (const [x, y] of [[200, 200], [300, 60], [80, 250], [-120, 180], [400, -90]]) {
+    const r = (turn * Math.PI) / 180;
+    const a = { x: 0, y: 0, ...E };
+    const b = { x, y, ux: Math.cos(r), uy: Math.sin(r) };
+    const pts = flexRoute(a, b, [], 15);
+    if (pts.length < 3) continue;
+    const real = trueLength(pts);
+    const got = routeLength(pts);
+    curved += 1;
+    assert.ok(got <= real + 1e-6 && got >= Math.hypot(x, y) - 1e-6);
+    worst = Math.max(worst, 1 - got / real);
+  }
+  assert.ok(curved > 100);
+  assert.ok(worst < 0.005, `worst error ${(worst * 100).toFixed(2)}%`);
+});
+
+test('a duct with a fixed point is the sum of both curves', () => {
+  const a = { x: 0, y: 0, ...E };
+  const b = { x: 300, y: 200, ...N };
+  const pts = flexRoute(a, b, [{ x: 160, y: 30 }], 15);
+  const mid = pts.findIndex((q) => q.x === 160 && q.y === 30);
+  const real = trueLength(pts.slice(0, mid + 1)) + trueLength(pts.slice(mid));
+  assert.ok(Math.abs(routeLength(pts) / real - 1) < 0.005);
+});

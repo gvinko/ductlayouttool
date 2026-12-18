@@ -12,15 +12,7 @@ import { toast } from 'sonner';
 const DrawingWorkspace = lazy(() => import('@/components/DrawingWorkspace'));
 const DeleteProjectDialog = lazy(() => import('@/components/DeleteProjectDialog'));
 
-const PROJECT_FIELDS = ['Id', 'Name', 'suburb_c', 'address_c', 'phone_c', 'revision_c', 'wbJobId_c', 'wbJobRef_c', 'ModifiedOn'];
-
-// WorkBrain opens Ductplanner with ?wbJobId=…&wbJobRef=…&wbCustomer=…&wbSuburb=… (hub contract).
-function readWbLaunch() {
-  const q = new URLSearchParams(window.location.search);
-  const wbJobId = (q.get('wbJobId') || '').trim();
-  if (!wbJobId) return null;
-  return { wbJobId, wbJobRef: (q.get('wbJobRef') || '').trim(), customer: (q.get('wbCustomer') || '').trim(), suburb: (q.get('wbSuburb') || '').trim() };
-}
+const PROJECT_FIELDS = ['Id', 'Name', 'suburb_c', 'address_c', 'phone_c', 'revision_c', 'ModifiedOn'];
 const PAGE_FIELDS = ['Id', 'Name', 'projectId_c', 'level_c', 'drawingJson_c', 'planFile_c', 'sitePhotos_c', 'ModifiedOn'];
 
 async function fetchProjects() {
@@ -55,8 +47,6 @@ export default function Phase1() {
   const [message, setMessage] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const [wbLink, setWbLink] = useState(null);
-  const launchDone = useRef(false);
   const [query, setQuery] = useState('');
   const customerRef = useRef(null);
   const { setScreen } = useOutletContext() || {};
@@ -75,29 +65,14 @@ export default function Phase1() {
     return () => window.removeEventListener('dp:new-project', go);
   }, []);
 
-  // Most recently worked-on jobs first; the search matches customer, address, suburb, phone or WorkBrain ref.
+  // Most recently worked-on jobs first; the search matches customer, address, suburb or phone.
   const shownProjects = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = q
-      ? projects.filter((p) => [p.Name, p.address_c, p.suburb_c, p.phone_c, p.wbJobRef_c].some((v) => String(v || '').toLowerCase().includes(q)))
+      ? projects.filter((p) => [p.Name, p.address_c, p.suburb_c, p.phone_c].some((v) => String(v || '').toLowerCase().includes(q)))
       : projects;
     return [...list].sort((a, b) => String(b.ModifiedOn || '').localeCompare(String(a.ModifiedOn || '')));
   }, [projects, query]);
-
-  // Opened from WorkBrain: open the project already linked to that job, else prefill a new one.
-  useEffect(() => {
-    if (launchDone.current || loading || !data) return;
-    launchDone.current = true;
-    const launch = readWbLaunch();
-    if (!launch) return;
-    window.history.replaceState(null, '', window.location.pathname + window.location.hash);
-    const linked = data.find((p) => p.wbJobId_c === launch.wbJobId);
-    if (linked) { openProject(linked); return; }
-    setWbLink(launch);
-    if (launch.customer) setCustomer(launch.customer);
-    if (launch.suburb) setSuburb(launch.suburb);
-    setMessage(`New project for WorkBrain job ${launch.wbJobRef || launch.wbJobId} — check the details, then New project.`);
-  }, [loading, data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Delete a project and its drawing page(s).
   async function deleteProject() {
@@ -133,7 +108,6 @@ export default function Phase1() {
       address_c: address.trim(),
       phone_c: phone.trim(),
       revision_c: 'A',
-      ...(wbLink ? { wbJobId_c: wbLink.wbJobId, wbJobRef_c: wbLink.wbJobRef } : {}),
     });
     if (projectRes.messages?.length) {
       setMessage(projectRes.messages.join(' '));
@@ -156,8 +130,7 @@ export default function Phase1() {
     setSuburb('');
     setAddress('');
     setPhone('');
-    setWbLink(null);
-    setMessage(wbLink ? `Project created ✓ — linked to WorkBrain job ${wbLink.wbJobRef || wbLink.wbJobId}` : 'Project created ✓');
+    setMessage('Project created ✓');
     await reloadProjects();
   }
 
@@ -222,17 +195,16 @@ export default function Phase1() {
     toast.success(`${name} added`, { description: 'Load its plan or sketch it. Switch levels from the drop-down at the top.' });
   }
 
-  async function saveDrawing(drawingJson, planFiles, photoFiles, bom) {
+  async function saveDrawing(drawingJson, planFiles, photoFiles) {
     if (!activePage) return false;
     const record = { Id: activePage.Id, drawingJson_c: drawingJson };
-    if (bom) record.bom_c = bom;
     if (Array.isArray(planFiles)) record.planFile_c = sdk.storage.toUpdateFormat(planFiles);
     if (Array.isArray(photoFiles)) record.sitePhotos_c = sdk.storage.toUpdateFormat(photoFiles);
     const res = await sdk.table('plan_pages_c').update(record);
     if (res.messages?.length) setMessage(res.messages.join(' '));
     if (!res.data?.length) return false;
     const saved = res.data[0] || {};
-    const patch = { drawingJson_c: drawingJson, ...(bom ? { bom_c: bom } : {}), ModifiedOn: saved.ModifiedOn || new Date().toISOString() };
+    const patch = { drawingJson_c: drawingJson, ModifiedOn: saved.ModifiedOn || new Date().toISOString() };
     setActivePage((current) => current?.Id === record.Id ? { ...current, ...patch } : current);
     setProjectPages((current) => current.map((p) => (p.Id === activePage.Id ? { ...p, ...patch } : p)));
     return true;
@@ -409,7 +381,6 @@ export default function Phase1() {
                       className="min-w-0 rounded-sm text-left font-semibold text-foreground after:absolute after:inset-0 after:content-[''] group-hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className="block truncate">{project.Name}</span>
-                      {project.wbJobRef_c && <span className="block text-xs font-normal text-muted-foreground">WorkBrain {project.wbJobRef_c}</span>}
                     </button>
                     <span className="hidden truncate text-sm text-muted-foreground md:block">{project.address_c || '—'}{project.phone_c ? <span className="block text-xs">{project.phone_c}</span> : null}</span>
                     <span className="hidden truncate text-sm md:block">{project.suburb_c}</span>

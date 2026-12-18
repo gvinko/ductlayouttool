@@ -23,11 +23,13 @@ test('a different job with the same Id is added beside the local job, not over i
 
 test('a job not on this device keeps its Id; a clashing level gets a new one', () => {
   const p = planRestore(
-    { projects: [job(2, 'New', T1, T1, { wbJobId_c: 'J9' })], pages: [lvl(5, 2, T1)] },
+    { projects: [job(2, 'New', T1, T1, { wbJobId_c: 'J9', anything: 1 })], pages: [lvl(5, 2, T1)] },
     { projects: [job(1, 'Local', T2)], pages: [lvl(5, 1, T2, 'local')] },
   );
   assert.equal(p.projects[0].Id, 2);
+  // Fields this version does not know (here from the old WorkBrain link) are carried, not dropped or refused.
   assert.equal(p.projects[0].wbJobId_c, 'J9');
+  assert.equal(p.projects[0].anything, 1);
   assert.notEqual(p.pages[0].Id, 5);
   assert.equal(p.pages[0].projectId_c, 2);
 });
@@ -44,12 +46,11 @@ test('the same job, newer in the backup, updates in place', () => {
 
 test('an older backup of a job changed since is kept as a copy, local work untouched', () => {
   const p = planRestore(
-    { projects: [job(1, 'Same', T1, T2, { wbJobId_c: 'J1' })], pages: [lvl(1, 1, T2)] },
-    { projects: [job(1, 'Same', T1, T2, { wbJobId_c: 'J1' })], pages: [lvl(1, 1, T3, 'newer')] },
+    { projects: [job(1, 'Same', T1, T2)], pages: [lvl(1, 1, T2)] },
+    { projects: [job(1, 'Same', T1, T2)], pages: [lvl(1, 1, T3, 'newer')] },
   );
   assert.notEqual(p.projects[0].Id, 1);
   assert.match(p.projects[0].Name, /Same \(restored/);
-  assert.equal(p.projects[0].wbJobId_c, ''); // the WorkBrain link stays on the live job
   assert.notEqual(p.pages[0].Id, 1);
   assert.equal(p.summary.copied, 1);
 });

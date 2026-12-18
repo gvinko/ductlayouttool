@@ -11,7 +11,6 @@ export const EMPTY_COMPANY = Object.freeze({
   name: '', abn: '', address: '', phone: '', email: '', logo: '',
   designer: Object.freeze({ name: '', role: '', phone: '', email: '' }),
   pdf: Object.freeze({ showLogo: true, showAbn: true, showContact: true, showDesigner: true, accent: '#000000', footer: '' }),
-  takeoffUrl: '',
   units: Object.freeze({ ducted: [], split: [], coils: {} }),
 });
 
@@ -19,9 +18,6 @@ const text = (v, max) => String(typeof v === 'string' || typeof v === 'number' ?
 const flag = (v, dflt) => (typeof v === 'boolean' ? v : dflt);
 // Only a picture the app can draw: no SVG (it can carry script) and no web address (it would call out when printed).
 const picture = (v) => (typeof v === 'string' && v.length <= LOGO_MAX_CHARS && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '');
-const httpsUrl = (v) => {
-  try { const u = new URL(text(v, 300)); return u.protocol === 'https:' && !u.username && !u.password ? u.href : ''; } catch { return ''; }
-};
 
 /** Anything in (a file, a backup, old storage) to a profile that is safe to keep and print. */
 export function cleanCompany(raw) {
@@ -35,7 +31,6 @@ export function cleanCompany(raw) {
       showLogo: flag(p.showLogo, true), showAbn: flag(p.showAbn, true), showContact: flag(p.showContact, true), showDesigner: flag(p.showDesigner, true),
       accent: /^#[0-9a-f]{6}$/i.test(p.accent) ? p.accent : EMPTY_COMPANY.pdf.accent, footer: text(p.footer, 240),
     },
-    takeoffUrl: httpsUrl(r.takeoffUrl),
     units: cleanOwnUnits(r.units),
   };
 }

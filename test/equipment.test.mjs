@@ -58,3 +58,31 @@ test('a pipe pair splits into its two tubes for hard drawn copper', async () => 
   assert.deepEqual(pairTubes(3), ["3/8''", "5/8''"]);
   PAIR_COILS.forEach((_, i) => assert.equal(pairTubes(i).length, 2));
 });
+
+// The 19 sizes that were wrong in the old list, typed from the makers' pages (docs/equipment-sources.md).
+const CORRECTED = {
+  'Lifefstyle ASTG09KMTC - 2.5kW R32': '1/4 x 3/8',
+  'Lifefstyle ASTG12KMTC - 3.5kW R32': '1/4 x 3/8',
+  'Lifefstyle ASTH18KMTD - 5kW R32': '1/4 x 1/2',
+  'ARTH24KHTA 7.1kW High static Single Phase R32': '1/4 x 1/2',
+  'ARTH30KHTA 8.5kW High static Single Phase R32': '3/8 x 5/8',
+  'ARTH45KHTA 12.5kW High static Single Phase R32': '3/8 x 5/8',
+  'ARTH60KHTA 15.5kW High static Single Phase R32': '3/8 x 5/8',
+  'ARTH30KHTA-HP 8.5kW High Static Single Phase (HP) R32': '3/8 x 5/8',
+  'ARTH45KHTA-HP 12.5kW High Static Single Phase (HP) R32': '3/8 x 5/8',
+  'ARTH60KHTB 16kW High Static Single Phase (HP) R32': '3/8 x 5/8',
+  'ARTH45KHTA-3PH 12.5kW High Static 3 Phase R32': '3/8 x 5/8',
+  'ARTH60KHTA-3PH 15.5kW High Static 3 Phase R32': '3/8 x 5/8',
+  'Fujitsu ARTH24KMTAP 7.1kW Mid Static Slimline Ducted R32': '1/4 x 1/2',
+  'Fujitsu ARTH30KMTAP 8.5kW Mid Static Slimline Ducted R32': '3/8 x 5/8',
+  'Fujitsu ARTH45KMTAP 12.5kW Mid Static Slimline Ducted R32': '3/8 x 5/8',
+  'Actron Advance CRV13BS / EVV13BS - 13.0kW (1Ph)': '3/8 x 3/4',
+  'Actron Advance CRV15BS / EVV15BS - 14.6kW (1Ph)': '3/8 x 3/4',
+  'Actron Advance CRV13BT / EVV13BS - 13.0kW (3Ph)': '3/8 x 3/4',
+  'Actron Advance CRV15BT / EVV15BS - 14.6kW (3Ph)': '3/8 x 3/4',
+};
+
+test('old drawings naming any of the 19 wrongly sized units get the maker’s size', () => {
+  assert.equal(Object.keys(CORRECTED).length, 19);
+  for (const [model, want] of Object.entries(CORRECTED)) assert.equal(coil(model)?.replace(/'/g, ''), want, model);
+});

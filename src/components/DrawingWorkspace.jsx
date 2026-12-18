@@ -36,7 +36,6 @@ import { mergeAttachment, splitSegmentAttachment, networkIssues } from '@/lib/du
 import { sheetMetalLayout } from '@/lib/sheetMetalGeometry';
 import { writeSheetMetalDxf, branchShoePoints } from '@/lib/dxf';
 import { elbowJointStrokes, sheetStockLengthMm, stockSections, shouldShowShopElbowJoints } from '@/lib/sheetMetalJoints';
-import { buildTakeoff, takeoffLink, bomFor, jobEquipment } from '@/lib/wbTakeoff';
 import { ApprovedFittingIcon } from '@/components/ApprovedFittingIcon';
 import { SM_SIZING, assessDuctSizing, smSuggest, ductDimensionsLabel, rectangularEquivalentDiameter as eqDia } from '@/lib/ductSizing';
 import { networkAirflow, unitScale } from '@/lib/airflow';
@@ -2719,19 +2718,6 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
-  // Send the parts list to the company's own pricing app, when one is set in Company details.
-  function sendToWorkBrain() {
-    const job = jobEquipment(equipment, page, levels);
-    let pkg;
-    try { pkg = buildTakeoff({ equipment: job.equipment, project: project || {}, page, drawing: job.levels > 1 ? `All levels (${job.levels})` : undefined }); } catch (err) { toast.error(err.message); return; }
-    if (!pkg.lines.length) { toast.error('Nothing to send yet.'); return; }
-    const win = window.open(takeoffLink(pkg, company.takeoffUrl), 'workbrain');
-    if (!win) { toast.error('Pop-up blocked', { description: 'Allow pop-ups for Ductplanner, then try again.' }); return; }
-    toast.message(`Opened your pricing app with ${pkg.lines.length} lines${job.levels > 1 ? ` from ${job.levels} levels` : ''}`, { description: pkg.job.wbJobRef ? `Job ${pkg.job.wbJobRef}` : 'Not linked to a job there yet.' });
-    try { win.opener = null; } catch { /* cross-origin */ }
-    if (job.missing.length) toast.warning(`Not included: ${job.missing.join(', ')}`, { description: 'Open each of those levels once so its parts are saved, then send again.', duration: 12000 });
-  }
-
   // ---- Duct re-routing: slide a straight section sideways; the run stays square ----
   function startSegDrag(event, run, seg) {
     if (fingerOnly(event)) return; // pen mode: fingers pan
@@ -5043,7 +5029,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     const payload = JSON.stringify({ items, connections, joins, scale, sheet, planAngle, showLabels, showFab, textStyle, layout, pickEdit, sketch, climate, diversity });
     lastSavedRef.current = payload;
     let ok = false;
-    try { ok = await onSave(payload, planFile, photos, bomFor(equipment)); } catch { ok = false; }
+    try { ok = await onSave(payload, planFile, photos); } catch { ok = false; }
     finally { savingRef.current = false; }
     if (ok && (revision !== revisionRef.current || JSON.stringify(snapshot) !== JSON.stringify(draftSnapshotRef.current))) {
       writeDraft();
@@ -7966,12 +7952,6 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   <ApperIcon name="Download" size={14} />
                   CSV
                 </Button>
-                {company.takeoffUrl && (
-                  <Button variant="outline" size="sm" onClick={sendToWorkBrain} title={`Price this list at ${new URL(company.takeoffUrl).host}`}>
-                    <ApperIcon name="Send" size={14} />
-                    Price list
-                  </Button>
-                )}
               </div>
             )}
           </div>

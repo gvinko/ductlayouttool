@@ -43,7 +43,6 @@ export default function CompanyDialog({ open, onOpenChange }) {
   const setIn = (part, key) => (value) => setC((v) => ({ ...v, [part]: { ...v[part], [key]: value } }));
   const own = [...c.units.ducted, ...c.units.split].reduce((n, g) => n + g.models.length, 0);
   const badAbn = c.abn.trim() && !abnValid(c.abn);
-  const badLink = c.takeoffUrl.trim() && !cleanCompany(c).takeoffUrl;
 
   async function pickLogo(event) {
     const file = event.target.files?.[0];
@@ -130,8 +129,7 @@ export default function CompanyDialog({ open, onOpenChange }) {
         </section>
 
         <section className="space-y-3 border-t border-border pt-3">
-          <h3 className="text-sm font-semibold">Connections</h3>
-          <Field label="Pricing app address (optional)" type="url" value={c.takeoffUrl} onChange={set('takeoffUrl')} note={badLink ? 'Use a full address starting with https://' : ''} />
+          <h3 className="text-sm font-semibold">Your unit models</h3>
           <p className="text-xs text-muted-foreground">{own ? `${own} of your own unit models are listed ahead of the built-in ones.` : 'A company file can also carry your own list of unit models.'}</p>
         </section>
 
@@ -141,7 +139,7 @@ export default function CompanyDialog({ open, onOpenChange }) {
             <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()}>Open company file</Button>
             <Button type="button" variant="outline" size="sm" onClick={saveFile}>Save company file</Button>
           </div>
-          <Button type="button" disabled={!!badLink} onClick={save}>Save details</Button>
+          <Button type="button" onClick={save}>Save details</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
