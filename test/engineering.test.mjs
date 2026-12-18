@@ -44,3 +44,20 @@ test('zone airflow: green, amber, red, and a room with no outlet is always red',
   assert.equal(zoneAdequacy(rooms.slice(0, 2), [{ x: 5, y: 5, lps: 210 }, { x: 25, y: 5, lps: 210 }], 450)[0].status, 'close');
   assert.equal(zoneAdequacy(rooms, [], 0)[0].status, 'unknown');
 });
+
+test('a pipe limit typed on the run can only be stricter than the manufacturer’s', () => {
+  const listed = { maxLen: 30, maxRise: 15 };
+  const loose = pipeRun({ riseM: 10, maxLen: 60, maxRise: 25 }, 25, 'indoor', listed);
+  assert.equal(loose.max, 30);
+  assert.equal(loose.maxRise, 15);
+  assert.equal(loose.overLen, true, '25 m + 10 m height is over the maker’s 30 m');
+  assert.deepEqual(loose.aboveListed, ['length 60 m (manufacturer 30 m)', 'height 25 m (manufacturer 15 m)']);
+  const strict = pipeRun({ riseM: 2, maxLen: 20 }, 10, 'indoor', listed);
+  assert.equal(strict.max, 20);
+  assert.equal(strict.maxRise, 15);
+  assert.deepEqual(strict.aboveListed, []);
+  assert.equal(strict.verified, true);
+  const both = pipeRun({ riseM: 20 }, 15, 'indoor', listed);
+  assert.equal(both.overLen && both.overRise, true, 'over on length and height together');
+  assert.equal(pipeRun({ riseM: 2, maxLen: 0 }, 10, 'indoor', listed).max, 30, 'a typed 0 is not a limit');
+});

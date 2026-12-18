@@ -3,7 +3,8 @@
 // the terminals downstream of it — at its upstream end, which is what sizes the run.
 // Pure functions, no React, so they can be tested on their own.
 
-function explicitFlow(value) {
+// A typed L/s: null when left blank, NaN when not a usable number. 0 is a real figure (a closed outlet).
+export function explicitFlow(value) {
   if (value == null || (typeof value === 'string' && !value.trim())) return null;
   if (typeof value !== 'number' && typeof value !== 'string') return NaN;
   const lps = Number(value);

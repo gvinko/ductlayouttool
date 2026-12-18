@@ -81,7 +81,7 @@ export default function BackupMenu({ full = false, collapsed = false }) {
     setBusy(true);
     try {
       const r = await restoreBackup(file);
-      toast.success('Backup restored', { description: `${r.added} added, ${r.updated} updated, ${r.copied} kept as restored copies, ${r.skipped} already up to date${r.settings.length ? `, plus ${r.settings.join(', ')}` : ''}. Reloading…` });
+      toast.success('Backup restored', { description: `${r.added} added, ${r.updated} updated, ${r.copied} kept as restored copies, ${r.skipped} already up to date${r.orphans ? `, ${r.orphans} level(s) left out because their job was not in the backup` : ''}${r.settings.length ? `, plus ${r.settings.join(', ')}` : ''}. Reloading…` });
       setTimeout(() => window.location.reload(), 1200);
     } catch (err) {
       toast.error('Restore failed', { description: err?.message || 'Check the file and try again.' });

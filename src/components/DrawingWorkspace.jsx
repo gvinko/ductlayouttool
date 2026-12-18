@@ -11,7 +11,7 @@ import { flatten, flexRoute, insertLock, midHandles, minRadius, nearestOnRoute, 
 import { DEFAULT_DIVERSITY, assessCapacity, cleanDiversity } from '@/lib/unitSizing';
 import { ductMetres, lengthsByRun, rollsFor } from '@/lib/cutLengths';
 import { pipeRun } from '@/lib/pipeRun';
-import { zoneAdequacy } from '@/lib/zoneAirflow';
+import { ownerRoom, zoneAdequacy } from '@/lib/zoneAirflow';
 import { branchEnvelope, branchCutInSize } from '@/lib/branchFitting';
 import { indoorReference } from '@/data/indoorReferences';
 import { getCompany, titleBlock } from '@/lib/companyProfile';
@@ -30,6 +30,7 @@ import AutoLayoutDialog from '@/components/AutoLayoutDialog';
 import CleanSymbol, { CLEAN_TYPES, CleanIndoor } from '@/components/CleanSymbol';
 import { CLIMATES, DEFAULT_CLIMATE, ROOM_TYPES, ORIENTS, SHADING, CEILINGS, WALLS, GLAZING, calcRoomLoad } from '@/lib/heatLoad';
 import { buildLayout } from '@/lib/autoLayout';
+import { regenPlan, riskText } from '@/lib/autoRegen';
 import { createDxf } from '@/lib/dxf';
 import { DRAWING_INK, ductCornerRadius, ductLabelPosition, partPlacementAngle, placeConnectionTag, roomDraftStyle, zoneAreaStyle, zoneAutomaticOffset } from '@/lib/drawingAppearance';
 import { mergeAttachment, splitSegmentAttachment, networkIssues } from '@/lib/ductNetwork';
@@ -38,7 +39,7 @@ import { writeSheetMetalDxf, branchShoePoints } from '@/lib/dxf';
 import { elbowJointStrokes, sheetStockLengthMm, stockSections, shouldShowShopElbowJoints } from '@/lib/sheetMetalJoints';
 import { ApprovedFittingIcon } from '@/components/ApprovedFittingIcon';
 import { SM_SIZING, assessDuctSizing, smSuggest, ductDimensionsLabel, rectangularEquivalentDiameter as eqDia } from '@/lib/ductSizing';
-import { networkAirflow, unitScale } from '@/lib/airflow';
+import { explicitFlow, networkAirflow, unitScale } from '@/lib/airflow';
 import { normDeg, planAngleFrom, rotatePt, snapToPlan, squareToPlan } from '@/lib/angle';
 import { pageTextFromItems, looksScanned } from '@/lib/specs';
 import SpecsDialog from '@/components/SpecsDialog';
@@ -2354,7 +2355,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         };
         if (conn.hardDrawn) (k < 0 ? [''] : pairTubes(k)).forEach((t) => tally(tubes, t));
         else tally(coils, k);
-        if (conn.trunking && conn.trunking !== 'None' && (Number(conn.trunkM) > 0 || metres > 0)) trunks.set(conn.trunking, (trunks.get(conn.trunking) || 0) + (Number(conn.trunkM) || (metres || 0) + rise));
+                // A typed trunking length wins, 0 included (pipe in the wall); a blank box takes the pipe length.
+        const trunkTyped = conn.trunkM != null && conn.trunkM !== '' && Number.isFinite(Number(conn.trunkM)) && Number(conn.trunkM) >= 0 ? Number(conn.trunkM) : null;
+        const trunkLen = trunkTyped ?? (metres || 0) + rise;
+        if (conn.trunking && conn.trunking !== 'None' && trunkLen > 0) trunks.set(conn.trunking, (trunks.get(conn.trunking) || 0) + trunkLen);
         if (conn.topUp && Number(conn.topUpKg) > 0) topUpKg += Number(conn.topUpKg);
         return;
       }
@@ -2426,7 +2430,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       if (k < 0) add(RD, 'Pair coil — size unknown (choose the indoor model or pick a coil on the run)', n);
       else if (!PAIR_COILS[k]) add(RD, 'Field pipe ' + PIPE_SIZES[k] + ' (confirm stock or select hard drawn)', n,
         { note: lengthsKnown ? fmtM(m) + ' m total, ' + n + ' runs. No roll quantity assumed.' : 'Set scale and confirm stock.' });
-      else add(RD, `Soft Drawn Copper — ${PAIR_COILS[k]}`, lengthsKnown ? rollsFor(each, COIL_LENGTH_M) : n, { note: lengthsKnown ? `${fmtM(m)} m of pipe over ${n} run(s)${noRise ? ` · height not entered on ${noRise}, so not included` : ''}` : 'runs — set the scale for lengths' });
+      else { const long = each.filter((r) => r > COIL_LENGTH_M + 1e-6).length; add(RD, `Soft Drawn Copper — ${PAIR_COILS[k]}`, lengthsKnown ? rollsFor(each, COIL_LENGTH_M) : n, { note: lengthsKnown ? `${fmtM(m)} m of pipe over ${n} run(s)${noRise ? ` · height not entered on ${noRise}, so not included` : ''}${long ? ` · ${long} run(s) longer than a ${COIL_LENGTH_M} m roll need joining` : ''}` : 'runs — set the scale for lengths' }); }
     });
     tubes.forEach(({ m, n, runs: each, noRise }, t) => {
       if (!t) { add(RD, 'Hard Drawn Copper — size unknown (choose the indoor model or pick a size on the run)', n); return; }
@@ -2513,21 +2517,25 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   const airflow = useMemo(() => {
     const unitsLps = items.filter((i) => !i.remove && (i.type === 'indoor' || i.type === 'coilsection')).reduce((n, i) => n + unitLps(i), 0);
     const factor = unitScale(unitsLps, rooms.reduce((n, r) => n + r.kw, 0), LPS_PER_KW);
-    const supplyIn = (r) => items.filter((i) => !i.remove && getTool(i.type).role === 'supplyTerm' && i.cx >= r.x1 && i.cx <= r.x2 && i.cy >= r.y1 && i.cy <= r.y2);
+    // Each outlet belongs to one room only, so an outlet on a shared wall is not split between two.
+    const ownerOf = (i) => ownerRoom({ x: i.cx, y: i.cy }, rooms);
+    const supplyIn = (r) => items.filter((i) => !i.remove && getTool(i.type).role === 'supplyTerm' && ownerOf(i) === r);
     const roomLps = (it) => {
-      const r = rooms.find((x) => x.kw > 0 && it.cx >= x.x1 && it.cx <= x.x2 && it.cy >= x.y1 && it.cy <= x.y2);
-      if (!r) return null;
+      const r = ownerOf(it);
+      if (!r || !(r.kw > 0)) return null;
       const n = supplyIn(r).length || 1;
       return Math.round((r.kw * LPS_PER_KW * factor) / n);
     };
     return networkAirflow({ sketch, items, connections, joins }, { roleOf: (t) => getTool(t)?.role, roomLps, unitLps });
   }, [sketch, items, connections, joins, rooms]);
-  const runLs = (s) => (Number(s?.ls) > 0 ? Number(s.ls) : airflow.runs.get(s?.id)?.lps || 0);
+  // A typed run L/s wins, 0 included; only a blank box falls back to the worked-out figure.
+  const typedLs = (s) => { const v = explicitFlow(s?.ls); return Number.isFinite(v) ? v : null; };
+  const runLs = (s) => typedLs(s) ?? (airflow.runs.get(s?.id)?.lps || 0);
 
   // Air each zone needs (its share of the unit by heat load) against what its outlets can pass quietly.
   const zoneAir = useMemo(() => {
     const unit = items.filter((i) => !i.remove && (i.type === 'indoor' || i.type === 'coilsection')).reduce((n, i) => n + unitLps(i), 0);
-    const outlets = items.filter((i) => !i.remove && getTool(i.type).role === 'supplyTerm').map((i) => ({ x: i.cx, y: i.cy, lps: Number(i.airflow) > 0 ? Number(i.airflow) : ductLps(portSizeMm(i, 'n') || 250) }));
+    const outlets = items.filter((i) => !i.remove && getTool(i.type).role === 'supplyTerm').map((i) => { const typed = explicitFlow(i.airflow); return { x: i.cx, y: i.cy, lps: Number.isFinite(typed) ? typed : ductLps(portSizeMm(i, 'n') || 250) }; });
     return zoneAdequacy(rooms, outlets, unit);
   }, [items, rooms]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -2585,7 +2593,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       } else {
         const cap = outlets.reduce((n, o) => {
           const c = ductAt(o.id);
-          if (!c && Number(o.airflow) > 0) return n + Number(o.airflow); // on sheet metal: its design flow
+          if (!c && Number.isFinite(explicitFlow(o.airflow))) return n + explicitFlow(o.airflow); // on sheet metal: its design flow (0 = closed)
           const neck = o.type === 'supply' ? Number(String(o.spec?.neck || '250').match(/\d+/)?.[0]) : null;
           return n + ductLps(ductRatingMm(c) || neck || 250);
         }, 0);
@@ -2623,6 +2631,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       if (pc.overLen) out.push({ level: 'warn', group: 'Refrigerant', title: `${label}: ${fmtM(pc.total)} m is over the ${pc.max} m ${pc.maxLenKnown ? 'limit' : 'guide'}`, detail: `${made}. Move the condenser closer or check the unit’s maximum pipe length.`, connId: conn.id });
       if (pc.overRise) out.push({ level: 'warn', group: 'Refrigerant', title: `${label}: ${fmtM(pc.rise)} m height difference is over the ${pc.maxRise} m limit`, detail: 'Height difference is a separate manufacturer limit from total length.', connId: conn.id });
       if (!pc.over) out.push({ level: pc.verified ? 'ok' : 'info', group: 'Refrigerant', title: `${label}: ${fmtM(pc.total)} m — ${pc.verified ? `within ${pc.max} m length${pc.maxRise ? ` and ${pc.maxRise} m height` : ''}` : 'not checked against the manual yet'}`, detail: `${made}.${pc.missing.length ? ` Enter the ${pc.missing.join(', ')}.` : ''}`, connId: conn.id });
+      if (pc.aboveListed.length) out.push({ level: 'warn', group: 'Refrigerant', title: `${label}: typed limit is above the manufacturer's`, detail: `Typed ${pc.aboveListed.join(' and ')}. The manufacturer's figure is used. Clear the typed figure or check the manual.`, connId: conn.id });
       if (conn.topUp && !pc.kg) out.push({ level: 'warn', group: 'Refrigerant', title: `${label}: enter the spec’d top-up kg`, detail: 'Top-up is ticked on this run but no kg is entered, so it won’t go on the list.', connId: conn.id });
     });
     const cap = items.filter((i) => !i.remove && (i.type === 'indoor' || i.type === 'coilsection' || i.type === 'splitindoor')).reduce((n, i) => n + unitKw(i), 0);
@@ -2654,7 +2663,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
       const label = ductDimensionsLabel(dims, round);
       const candidates = smSuggest(ls, r.sizeBy, { round });
       const best = round ? candidates[0] : candidates.find((candidate) => candidate.h === h);
-      const auto = !(Number(r.ls) > 0) ? airflow.runs.get(r.id) : null;
+      const auto = typedLs(r) == null ? airflow.runs.get(r.id) : null;
       const how = auto ? ` (from ${auto.outlets} outlet${auto.outlets === 1 ? '' : 's'}${auto.missing ? `, ${auto.missing} with no airflow yet` : ''})` : '';
       if (a.over) {
         out.push({ level: 'warn', group: 'Duct sizing', title: `${label} at ${ls} L/s exceeds sizing limits — ${a.v.toFixed(1)} m/s, ${a.pa.toFixed(2)} Pa/m`, detail: `${best ? `Try ${ductDimensionsLabel(best, round)}.` : round ? 'Check a larger available diameter.' : 'Go deeper.'}${how} Tap here to select the run.`, sketchId: r.id });
@@ -2670,10 +2679,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   function pipeCalc(conn, metres) {
     const unit = [conn.from.itemId, conn.to.itemId].map((id) => items.find((i) => i.id === id)).find((i) => i && i.type !== 'outdoor');
     const kg = conn.topUp && Number(conn.topUpKg) > 0 ? Number(conn.topUpKg) : null;
-    // Limits typed on the run win; otherwise use the manufacturer's published ones when the unit is listed.
-    const own = (v) => v != null && v !== '';
+    // The manufacturer's published limits apply when the unit is listed. A figure typed on the run can only
+    // make a limit stricter (src/lib/pipeRun.js).
     const listed = findUnit(unit?.spec?.model);
-    return { ...pipeRun({ ...conn, maxLen: own(conn.maxLen) ? conn.maxLen : listed?.maxLen, maxRise: own(conn.maxRise) ? conn.maxRise : listed?.maxRise }, metres, unit?.type), kg, listed };
+    return { ...pipeRun(conn, metres, unit?.type, listed || {}), kg, listed };
   }
 
   // Ticking top-up asks for the kg from the unit's spec.
@@ -4198,11 +4207,11 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
 
   function generateAuto({ model }) {
     const fcu = autoFcu;
-    // Re-running swaps out what Auto Layout placed last time. Anything moved or drawn by hand stays.
+    // Re-running swaps out what Auto Layout placed last time. Work done by hand on top of it is only
+    // replaced if the designer agrees in the preview (src/lib/autoRegen.js).
     const isOutlet = (i) => i.type === 'supply' || i.type === 'return';
-    const oldItems = new Set(items.filter((i) => i.auto && !(i.pinned && isOutlet(i))).map((i) => i.id));
-    const oldConns = new Set(connections.filter((c) => c.auto || oldItems.has(c.from.itemId) || oldItems.has(c.to.itemId)).map((c) => c.id));
-    const handDucts = connections.filter((c) => oldConns.has(c.id) && !c.auto).length;
+    const regen = regenPlan(items, connections);
+    const { oldItems, oldConns } = regen;
     const liveConns = connections.filter((c) => !oldConns.has(c.id));
     const liveJoins = joins.filter((j) => !oldItems.has(j.a.itemId) && !oldItems.has(j.b.itemId));
     if (fcu) {
@@ -4230,11 +4239,11 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     setSelectedId(null);
     setSelectedConnId(null);
     setSelectedSketchId(null);
-    setAutoPreview({ options, index: 0, oldItems, oldConns, handDucts });
+    setAutoPreview({ options, index: 0, oldItems, oldConns, risk: regen.riskCount ? riskText(regen) : '', riskOk: false });
   }
 
   function acceptAuto() {
-    if (!autoPreview) return;
+    if (!autoPreview || (autoPreview.risk && !autoPreview.riskOk)) return;
     const o = autoPreview.options[autoPreview.index];
     const { oldItems, oldConns } = autoPreview;
     setItems((current) => [...current.filter((i) => !oldItems.has(i.id)), ...o.items.map((i) => (i.type === 'indoor' ? i : { ...i, auto: true }))]);
@@ -5567,13 +5576,20 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   <div className="ml-auto flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setAutoPreview(null)}>Cancel</Button>
                     <Button variant="outline" size="sm" onClick={() => { setAutoPreview(null); setAutoOpen(true); }}>Edit rooms</Button>
-                    <Button size="sm" onClick={acceptAuto}>
+                    <Button size="sm" onClick={acceptAuto} disabled={!!autoPreview.risk && !autoPreview.riskOk}>
                       <ApperIcon name="Check" size={14} />
                       Select
                     </Button>
                   </div>
                 </div>
-                {autoPreview.oldItems.size > 0 && <p className="mt-1.5 text-xs font-medium">{`Replaces the last auto layout. Outlets you moved stay put${autoPreview.handDucts ? `; ${autoPreview.handDucts} duct(s) you drew to replaced fittings will go` : ''}.`}</p>}
+                {autoPreview.oldItems.size > 0 && <p className="mt-1.5 text-xs font-medium">Replaces the last auto layout. Outlets you moved stay put.</p>}
+                {autoPreview.risk && (
+                  <div role="alert" className="mt-1.5 rounded-md border border-amber-500 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                    <p className="font-medium">{`This would also remove ${autoPreview.risk}.`}</p>
+                    <p>Cancel to keep them, or tick below to replace them with the new layout. Undo brings them back.</p>
+                    <label className="mt-1 flex items-center gap-2"><input type="checkbox" checked={autoPreview.riskOk} onChange={(e) => setAutoPreview((p) => ({ ...p, riskOk: e.target.checked }))} />Replace these too</label>
+                  </div>
+                )}
                 <div className="mt-1.5 text-xs text-muted-foreground">
                   {`${sm.newFcu ? 'New ' : ''}unit ${sm.unitKw.toFixed(1)} kW for ${sm.loadKw.toFixed(1)} kW load · ${sm.unitLps} L/s · ${sm.zones} zone${sm.zones === 1 ? '' : 's'} · ${sm.outlets} outlets · ${sm.btos} BTOs · ≈${sm.flexM} m flex · R/A ${sm.grille}`}
                 </div>
@@ -7209,8 +7225,10 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                     {numField('Max height difference (m) — unit manual', 'maxRise', pc.listed?.maxRise ? `${pc.listed.maxRise} (manufacturer)` : 'not entered')}
                     {m != null && showLoads && (
                       <div className={`rounded-md border px-2 py-1.5 text-xs font-semibold ${pc.over ? 'border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200' : 'border-border bg-muted/50'}`}>
-                        {pc.overRise ? `${fmtM(pc.rise)} m height — over the ${pc.maxRise} m limit` : pc.overLen ? `${fmtM(pc.total)} m — over the ${pc.max} m ${pc.maxLenKnown ? 'limit' : 'guide'}` : `${fmtM(pc.total)} m of ${pc.max} m ${pc.maxLenKnown ? 'allowed' : '(guide only)'}`}
+                        {pc.overLen ? `${fmtM(pc.total)} m — over the ${pc.max} m ${pc.maxLenKnown ? 'limit' : 'guide'}` : `${fmtM(pc.total)} m of ${pc.max} m ${pc.maxLenKnown ? 'allowed' : '(guide only)'}`}
+                        {pc.overRise && <div>{`${fmtM(pc.rise)} m height — over the ${pc.maxRise} m limit`}</div>}
                         <div className="font-normal">{`${fmtM(pc.plan)} m on plan + ${pc.rise == null ? 'height not entered' : `${fmtM(pc.rise)} m height`}`}</div>
+                        {pc.aboveListed.length > 0 && <div className="font-normal">{`Typed limit above the manufacturer's: ${pc.aboveListed.join(', ')}. The manufacturer's figure is used.`}</div>}
                       </div>
                     )}
                     <label className="flex items-center gap-2 text-xs">
@@ -7580,7 +7598,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                         <Input className="h-9" placeholder="e.g. U/S 2700" value={s.elev ?? ''} onChange={(event) => updateSketch(s.id, { elev: event.target.value })} />
                       </label>
                     </div>
-                    {!(Number(s.ls) > 0) && airflow.runs.get(s.id) && (() => {
+                    {typedLs(s) == null && airflow.runs.get(s.id) && (() => {
                       const a = airflow.runs.get(s.id);
                       return (
                         <div className="text-[11px] text-muted-foreground">

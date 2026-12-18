@@ -17,7 +17,7 @@ function sameJob(a, b) {
  *  - same job, backup newer: updated in place
  *  - same job, unchanged: left alone
  *  - same job, changed here since: added as a "(restored …)" copy, the live job untouched
- * @returns {{ projects:any[], pages:any[], summary:{added:number,updated:number,copied:number,skipped:number} }}
+ * @returns {{ projects:any[], pages:any[], summary:{added:number,updated:number,copied:number,skipped:number,orphans:number} }}
  */
 export function planRestore(manifest, local, archiveId = '') {
   const backupProjects = manifest.projects || [];
@@ -84,10 +84,9 @@ export function planRestore(manifest, local, archiveId = '') {
     });
   });
 
-  // Levels whose job isn't in the backup: bring them across, never over something else.
-  backupPages.filter((pg) => !backupProjectIds.has(String(pg.projectId_c))).forEach((pg) => {
-    if (!localPages.has(pg.Id)) pages.push(pg);
-  });
+  // Levels whose job isn't in the backup are not restored. Their job number could belong to a different job
+  // on this device, and the level would then show up inside the wrong customer's job.
+  summary.orphans = backupPages.filter((pg) => !backupProjectIds.has(String(pg.projectId_c))).length;
 
   return { projects, pages, summary };
 }

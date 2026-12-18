@@ -243,6 +243,27 @@ try {
   await shot('09-auto-layout-again');
   pass('re-running Auto Layout replaces its own parts, keeps the moved outlet in place and feeds it');
 
+  // Work done by hand on top of the auto layout is never swept away without asking.
+  const lockedConn = d.connections.find((c) => c.auto && c.from.itemId !== movedId && c.to.itemId !== movedId);
+  const withLock = { ...d, connections: d.connections.map((c) => (c.id === lockedConn.id ? { ...c, locks: [{ x: 400, y: 300 }] } : c)) };
+  await load(withLock);
+  await openAuto();
+  await page.getByRole('button', { name: 'Generate options' }).click();
+  const warning = page.getByRole('alert').filter({ hasText: 'This would also remove 1 duct with locked points' });
+  await warning.waitFor();
+  const select = page.getByRole('button', { name: 'Select', exact: true });
+  assert.equal(await select.isDisabled(), true);
+  await shot('09b-auto-layout-protects-locks');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.ok((await save()).connections.some((c) => c.id === lockedConn.id && c.locks?.length), 'cancel keeps the locked duct');
+  await openAuto();
+  await page.getByRole('button', { name: 'Generate options' }).click();
+  await warning.getByLabel('Replace these too').check();
+  await select.click();
+  await page.waitForTimeout(300);
+  assert.ok(!(await save()).connections.some((c) => c.id === lockedConn.id), 'replaced once the designer agreed');
+  pass('re-running Auto Layout lists locked and hand-drawn work and only replaces it when the designer agrees');
+
   // ---- Schedules and exports ----
   const [dxf] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+Shift+E')]);
   const text = readFileSync(await dxf.path(), 'utf8');

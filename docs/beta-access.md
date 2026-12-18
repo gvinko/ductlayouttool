@@ -20,7 +20,9 @@ Two locks, each enough alone.
 5. Settings > Runtime > **Fail open / closed** > choose **Fail closed**. With "open", files are served unchecked once the free daily allowance (100,000 requests) is used up.
 6. Deployments > Retry deployment, so the variables take effect.
 
-A custom domain needs its own Access application and its tag added to `ACCESS_AUD`.
+`ACCESS_AUD` must be in that order: main tag first, preview tag second. The gate checks each address against one tag only: addresses ending `.ductplanner-beta.pages.dev` (previews and branch aliases) against the preview tag, every other address against the main tag. So the project must be named exactly `ductplanner-beta`, or every preview refuses everyone.
+
+A custom domain counts as a main address: add it to the **main** Access application's domains, not to an application of its own. A third tag in `ACCESS_AUD` is ignored.
 
 ## Prove it before inviting anyone
 

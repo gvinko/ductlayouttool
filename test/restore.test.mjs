@@ -18,7 +18,7 @@ test('a different job with the same Id is added beside the local job, not over i
   assert.notEqual(p.projects[0].Id, 1);
   assert.notEqual(p.pages[0].Id, 1);
   assert.equal(p.pages[0].projectId_c, p.projects[0].Id);
-  assert.deepEqual(p.summary, { added: 1, updated: 0, copied: 0, skipped: 0 });
+  assert.deepEqual(p.summary, { added: 1, updated: 0, copied: 0, skipped: 0, orphans: 0 });
 });
 
 test('a job not on this device keeps its Id; a clashing level gets a new one', () => {
@@ -107,4 +107,12 @@ test('reimport after a collision skips the remapped job and links a string paren
     assert.equal(planRestore(backup,local,'abc').summary.skipped,1);
     assert.equal(local.pages[0].drawingJson_c,'live');
   }
+});
+
+test('a level whose job is not in the backup never lands in a different job here', () => {
+  const here = { projects: [{ Id: 5, Name: 'Smith', CreatedOn: '2026-01-01T00:00:00Z' }], pages: [] };
+  const backup = { projects: [], pages: [{ Id: 9, Name: 'Level 1', projectId_c: 5, drawingJson_c: '{}' }] };
+  const p = planRestore(backup, here);
+  assert.equal(p.pages.length, 0);
+  assert.equal(p.summary.orphans, 1);
 });
