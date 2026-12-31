@@ -8,7 +8,7 @@ import { DIVERSITY_RANGE, designLoad } from '@/lib/unitSizing';
 
 const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
 
-export default function AutoLayoutDialog({ open, onOpenChange, rooms, climate, onClimate, diversity, onDiversity, onRoomPatch, zoneNames, fcuLabel, fcuModel, fcuKw, replacementBlocked, layoutBlocked, selectedMaterial, modelGroups, kwOf, onGenerate }) {
+export default function AutoLayoutDialog({ open, onOpenChange, rooms, climate, onClimate, diversity, onDiversity, onRoomPatch, zoneNames, fcuLabel, fcuModel, fcuKw, replacementBlocked, layoutBlocked, selectedMaterial, modelGroups, kwOf, busy, onGenerate }) {
   const loadKw = rooms.reduce((n, r) => n + r.kw, 0);
   const needKw = designLoad(loadKw, diversity);
   const allModels = useMemo(() => modelGroups.flatMap((g) => g.models), [modelGroups]);
@@ -128,9 +128,9 @@ export default function AutoLayoutDialog({ open, onOpenChange, rooms, climate, o
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button disabled={!rooms.length || !!layoutBlocked || (!model && (!fcuLabel || !fcuKw)) || (!!replacementBlocked && !!model && model !== fcuModel)} onClick={() => onGenerate({ model: model || null })}>
+          <Button aria-busy={busy} disabled={busy || !rooms.length || !!layoutBlocked || (!model && (!fcuLabel || !fcuKw)) || (!!replacementBlocked && !!model && model !== fcuModel)} onClick={() => onGenerate({ model: model || null })}>
             <ApperIcon name="Sparkles" size={16} />
-            Generate options
+            {busy ? 'Trying layouts…' : 'Generate options'}
           </Button>
         </DialogFooter>
       </DialogContent>

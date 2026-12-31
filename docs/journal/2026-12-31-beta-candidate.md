@@ -19,3 +19,13 @@ Suggested next step: try several unit positions and turns, score whole plenum-to
 Same house, with only rooms, windows and zones given (study added to the living zone, robe to the master zone): it chose 15.5 kW and 11 outlets. The real system has ten 10 inch outlets in the same six zones, and the owner sizes it at 15 kW. Differences: 4 outlets in family, dining and kitchen where the house has 3; 8 inch in kitchen and study and 6 inch in the robe where the house has 10 inch.
 
 Outlets adding up to more than the unit's air is normal in a zoned house: ten 10 inch outlets on 740 L/s is 166% on the app's own figures. The "more outlet than the unit can fill" warning ignores zoning, so it is the warning that needs review, not the outlet sizing.
+
+## Auto Layout fixed against that house (31 December, evening)
+
+- **Tries several layouts.** `buildLayout` now runs `layoutOnce` from up to 16 unit spots (or, with a unit already drawn, 8 motor and spigot arrangements), finishes the best few, and keeps the one with no tight or doubled-back ducts and the least cost. Every zone motor and branch is nudged, not only those on a tight duct.
+- **Loops are judged on the whole path** from plenum to outlet (`supplyPaths`, `headingSwing`), so two gentle ducts either side of a motor count.
+- **Every return placed by the designer is ducted**, through an R/A plenum on the unit. Before, only the first was connected and Checks then called it undersized.
+- **Checks:** warns when a duct goes the long way round; no longer calls outlets oversized when the system has two or more zones.
+- 40 random houses, 358 outlet runs, old against new: loops 110 to 6, long way round 56 to 24, flex 2093 to 1775 m, return duct 189 to 98 m. One house uses more flex than before.
+- **Cost:** 3 to 6 s for each of the two options on a desktop, was under half a second. The button shows "Trying layouts…". Not timed on a tablet.
+- **Still weak:** with nothing placed, it feeds a zone's outlets along one chain, so on this house the kitchen and study are reached by way of the family room. Checks flags both.

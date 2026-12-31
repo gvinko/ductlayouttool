@@ -29,7 +29,7 @@ import { unitDims } from '@/data/unitDims';
 import AutoLayoutDialog from '@/components/AutoLayoutDialog';
 import CleanSymbol, { CLEAN_TYPES, CleanIndoor } from '@/components/CleanSymbol';
 import { CLIMATES, DEFAULT_CLIMATE, ROOM_TYPES, ORIENTS, SHADING, CEILINGS, WALLS, GLAZING, calcRoomLoad } from '@/lib/heatLoad';
-import { buildLayout } from '@/lib/autoLayout';
+import { buildLayout, doublesBack, supplyPaths } from '@/lib/autoLayout';
 import { regenPlan, riskText } from '@/lib/autoRegen';
 import { createDxf } from '@/lib/dxf';
 import { DRAWING_INK, ductCornerRadius, ductLabelPosition, partPlacementAngle, placeConnectionTag, roomDraftStyle, zoneAreaStyle, zoneAutomaticOffset } from '@/lib/drawingAppearance';
@@ -1832,6 +1832,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   const [climate, setClimate] = useState(DEFAULT_CLIMATE);
   const [diversity, setDiversity] = useState(DEFAULT_DIVERSITY); // share of the summed room peaks that happens at once
   const [autoOpen, setAutoOpen] = useState(false);
+  const [autoBusy, setAutoBusy] = useState(false);
   const [autoPreview, setAutoPreview] = useState(null); // { options: [...], index }
   const restoringRef = useRef(false);
   const [wire, setWire] = useState(null); // live duct being dragged from a port
@@ -2600,6 +2601,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         const ratio = cap / lps;
         const detail = `${outlets.length} outlet(s) take about ${cap} L/s at ${NECK_VELOCITY} m/s; the unit moves about ${lps} L/s.`;
         if (ratio < 0.85) out.push({ level: 'warn', group: 'Airflow', title: `${name}: outlets too small for the unit (${Math.round(ratio * 100)}%)`, detail: `${detail} Add an outlet or upsize branches — otherwise expect noise and high static.`, itemId: u.id });
+        else if (ratio > 1.3 && new Set(net.filter((i) => i.type === 'zone').map((i) => i.spec?.zone)).size > 1) out.push({ level: 'ok', group: 'Airflow', title: `${name}: outlets suit a zoned system`, detail: `${detail} More outlet than unit is normal when some zones are shut. With every zone open, each outlet gets about ${Math.round(100 / ratio)}% of that.`, itemId: u.id });
         else if (ratio > 1.3) out.push({ level: 'warn', group: 'Airflow', title: `${name}: more outlet than the unit can fill (${Math.round(ratio * 100)}%)`, detail: `${detail} Throw will be weak — fewer or smaller outlets.`, itemId: u.id });
         else out.push({ level: 'ok', group: 'Airflow', title: `${name}: supply airflow balanced (${Math.round(ratio * 100)}%)`, detail, itemId: u.id });
       }
@@ -2617,6 +2619,9 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     });
     runs.forEach((r) => {
       if (r.tight) out.push({ level: 'warn', group: 'Duct network', title: `${sizeLabel(r.conn.size || 250)} flex bends tighter than its own diameter`, detail: 'Move a fitting or add a locked point to ease the bend. Tight flex bends choke airflow.', connId: r.conn.id });
+    });
+    if (scale) supplyPaths({ items, connections: connections.filter((c) => isFlow(c) && !c.remove && byId[c.from.itemId] && byId[c.to.itemId]) }, { ctx: { route: (c, a, b) => flowRoute(c, a, b, ppm) }, ppm }).filter(doublesBack).forEach((p) => {
+      out.push({ level: 'warn', group: 'Duct network', title: `${tags[p.itemId] || 'Outlet'}: the duct to it goes the long way round`, detail: `${p.metres.toFixed(1)} m of duct from the plenum to cover ${p.direct.toFixed(1)} m. Move or turn the zone motor or branch it runs through.`, itemId: p.itemId });
     });
     zoneAir.filter((z) => z.status === 'low').forEach((z) => out.push({ level: 'warn', group: 'Airflow', title: `${z.zone}: short of air (${z.lps} of ${z.need} L/s)`, detail: z.unserved.length ? `No outlet in ${z.unserved.join(', ')}.` : 'Add an outlet or go up a neck size.' }));
     runs.forEach(({ conn, metres }) => {
@@ -4220,7 +4225,8 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     if (patch.type) updateSketch(room.id, { hl: { ...(sk?.hl || {}), type: patch.type } });
   }
 
-  function generateAuto({ model }) {
+  async function generateAuto({ model }) {
+    if (autoBusy) return;
     const changeModel = !!(autoFcu && model && model !== autoFcu.spec?.model);
     if (autoLayoutBlocked || (changeModel && autoReplacementBlocked)) return;
     const preset = changeModel ? indoorPreset(model) : null;
@@ -4242,7 +4248,13 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     }
     const list = rooms.map((r) => ({ ...r, coolW: r.kw * 1000 }));
     const unitKwVal = fcu ? unitKw(fcu) : modelKw(model);
-    const options = ['comfort', 'economy'].map((option) => buildLayout(list, { option, fcu, model, unitKw: unitKwVal, ppm, ctx: autoCtx, keep: loose }));
+    // It tries many layouts, which takes a few seconds: let the button say so first.
+    setAutoBusy(true);
+    await new Promise((done) => { setTimeout(done, 60); });
+    let options;
+    try {
+      options = ['comfort', 'economy'].map((option) => buildLayout(list, { option, fcu, model, unitKw: unitKwVal, ppm, ctx: autoCtx, keep: loose }));
+    } finally { setAutoBusy(false); }
     const bad = options.find((o) => o.error);
     if (bad) {
       toast.error(bad.error);
@@ -8088,6 +8100,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         selectedMaterial={ductMaterial === 'flex' ? 'Flex' : SM_MATS[runMaterial]}
         modelGroups={unitGroups('ducted', company.units)}
         kwOf={modelKw}
+        busy={autoBusy}
         onGenerate={generateAuto}
       />
       {onSaveDocs && (
