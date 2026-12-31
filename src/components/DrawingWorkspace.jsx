@@ -2198,8 +2198,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     ].filter((e) => e.mm);
     const mismatch = isRect(conn) ? [] : ends.filter((e) => e.mm !== size);
     const radius = flowRadius(conn, ppm);
-    const matchesBranch = [[fromItem, a], [toItem, b]].some(([it, port]) => ['bto', 'dbto'].includes(it.type) && portSizeMm(it, port.id) === size);
-    return { conn, a, b, pts, metres, ends, mismatch, matchesBranch, flow: !!flow, flat: flow ? flatten(pts, radius * 0.2) : pts, tight: !!flow && !!scale && minRadius(pts) < radius * 0.95 };
+    return { conn, a, b, pts, metres, ends, mismatch, flow: !!flow, flat: flow ? flatten(pts, radius * 0.2) : pts, tight: !!flow && !!scale && minRadius(pts) < radius * 0.95 };
   }).filter(Boolean), [connections, items, scale, ppm, sketch.length]);
 
   // Canvas connections on fans in sheet metal: either side of a fan fitted in a run,
@@ -6135,7 +6134,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   );
                 })}
 
-                {runs.map(({ conn, a, b, pts, metres, mismatch, matchesBranch }, runIndex) => {
+                {runs.map(({ conn, a, b, pts, metres, mismatch }, runIndex) => {
                   if (!inView(conn)) return null;
                   if (isService(conn)) {
                     const dp = roundedPath(pts, 6);
@@ -6185,9 +6184,9 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   // Clean style: new flex / round runs draw as one smooth line in their size colour.
                   const thin = clean && !sm && !isRect(conn) && st === 'new';
                   if (thin) {
-                    const thinW = toScale ? Math.max(2.5, trueW * 0.32) : clamp(trueW * 0.32, 2.5, 8);
-                    // Keep the same smooth line and route; matched branch collars need the real duct diameter.
-                    const tw = matchesBranch ? w : thinW;
+                    // Every run draws at its own duct size, whatever it joins: same size, same width.
+                    const tw = w;
+                    const thinW = toScale ? Math.max(2.5, trueW * 0.32) : clamp(trueW * 0.32, 2.5, 8); // bend radius only
                     const dThin = runs[runIndex].flow ? linePath(pts) : roundedPath(pts, Math.max(ductCornerRadius({ width: w, inv, isSheet: false, scaled: toScale, isFlex: true, hasBends: !!conn.bends?.length }), thinW * 6));
                     return (
                       <g key={conn.id} data-clean-duct={conn.id}>

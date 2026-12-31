@@ -33,7 +33,7 @@ const room = (id, name, zone, x, y, w, h, type = 'bed') => ({ id, kind: 'room', 
 const save = async () => { await page.getByRole('button', { name: 'Save drawing', exact: true }).click(); await page.getByText(/Saved ✓|Auto-saved ✓/).first().waitFor(); await page.waitForTimeout(150); return read(); };
 const generate = async () => {
   await page.getByTitle('Heat load by room and an automatic duct layout').click();
-  await page.getByText('Design load').waitFor();
+  await page.getByText('Design load', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Generate options' }).click();
   await page.getByRole('button', { name: 'Select', exact: true }).waitFor();
   const summary = await page.getByText(/m flex/).first().locator('..').innerText();

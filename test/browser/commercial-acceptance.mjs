@@ -142,10 +142,14 @@ try {
   assert.deepEqual(await cleanWidths(), widths, 'Match duct restores the correct drawn collar width');
   const unmatched = { ...fixture, connections: fixture.connections.map((c) => c.id === 'c3' ? { ...c, size: 200 } : c) };
   await load(unmatched);
-  assert.equal((await cleanWidths()).c3, 200 / 1000 * PPM * 0.32, 'a mismatched branch keeps its actual thin duct; never fake a match');
+  assert.equal((await cleanWidths()).c3, 200 / 1000 * PPM, 'a mismatched branch draws at its own duct size, not the collar size; never fake a match');
   const double = { ...fixture, items: fixture.items.map((i) => i.id === 'b' ? { ...i, type: 'dbto', spec: { size: '16 / 14 / 10 / 8' }, flipX: true, flipY: true, rot: 90 } : i), connections: fixture.connections.map((c) => c.id === 'c3' ? { ...c, size: 200, from: { itemId: 'b', portId: 'n' } } : c) };
   await load(double);
   assert.deepEqual(await cleanWidths(), { ...widths, c3: 200 / 1000 * PPM });
+  // One size, one width: a run with no BTO on it draws the same as one joined to a BTO.
+  await load({ ...fixture, items: [...fixture.items, { id: 'd3', type: 'supply', cx: 200, cy: 560, rot: 0, spec: { neck: '250mm' }, airflow: 120 }], connections: [...fixture.connections, flex('c4', 250, 'plen', 'sa1', 'd3', 'n')] });
+  const same = await cleanWidths();
+  assert.equal(same.c4, same.c3, 'two 250 ducts draw the same width with or without a BTO');
   pass('matched BTO and DBTO duct widths follow their own size; flipped ports and mismatches stay honest');
 
   // ---- Routing ----
@@ -239,7 +243,7 @@ try {
   pass('pre-drawn unit shows recommendation, can select a model without moving or duplicating it, cancel is safe, and material is truthful');
   await load(house);
   await openAuto();
-  await page.getByText('Design load').waitFor();
+  await page.getByText('Design load', { exact: true }).waitFor();
   await shot('06-auto-layout-dialog');
   await page.getByRole('button', { name: 'Generate options' }).click();
   await page.getByRole('button', { name: 'Select', exact: true }).click();
