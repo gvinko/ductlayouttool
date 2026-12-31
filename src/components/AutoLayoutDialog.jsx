@@ -8,7 +8,7 @@ import { DIVERSITY_RANGE, designLoad } from '@/lib/unitSizing';
 
 const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
 
-export default function AutoLayoutDialog({ open, onOpenChange, rooms, climate, onClimate, diversity, onDiversity, onRoomPatch, zoneNames, fcuLabel, modelGroups, kwOf, onGenerate }) {
+export default function AutoLayoutDialog({ open, onOpenChange, rooms, climate, onClimate, diversity, onDiversity, onRoomPatch, zoneNames, fcuLabel, fcuModel, fcuKw, replacementBlocked, layoutBlocked, selectedMaterial, modelGroups, kwOf, onGenerate }) {
   const loadKw = rooms.reduce((n, r) => n + r.kw, 0);
   const needKw = designLoad(loadKw, diversity);
   const allModels = useMemo(() => modelGroups.flatMap((g) => g.models), [modelGroups]);
@@ -16,7 +16,7 @@ export default function AutoLayoutDialog({ open, onOpenChange, rooms, climate, o
   const [model, setModel] = useState('');
 
   useEffect(() => {
-    if (open) setModel(suggested);
+    if (open) setModel(fcuLabel && fcuKw > 0 ? '' : suggested);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const zonesUsed = new Set(rooms.map((r) => r.zone || 'Zone 1'));
@@ -99,26 +99,36 @@ export default function AutoLayoutDialog({ open, onOpenChange, rooms, climate, o
             </select>
           </label>
 
-          {fcuLabel ? (
-            <p className="text-xs text-muted-foreground">{`Using the indoor unit already on the plan: ${fcuLabel}. Its supply side must be clear.`}</p>
-          ) : (
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="text-muted-foreground">Indoor unit (suggested for the load — change if you like)</span>
-              <select className={selectClass} value={model} onChange={(e) => setModel(e.target.value)}>
-                {modelGroups.map((g) => (
-                  <optgroup key={g.group} label={g.group}>
-                    {g.models.map((m) => <option key={m} value={m}>{m}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
+          {fcuLabel && (
+            <div className="space-y-1 text-xs">
+              <p>Indoor unit on plan: {fcuLabel}{fcuKw > 0 ? ` · ${fcuKw.toFixed(1)} kW` : ' · model not selected'}</p>
+              <p className="text-muted-foreground">Suggested unit for the design load: <strong>{suggested || 'No suitable listed model'}</strong></p>
+              {fcuKw > 0 && fcuKw < needKw && <p className="text-amber-700 dark:text-amber-300">The placed unit is below the design load.</p>}
+              {replacementBlocked && <p role="alert" className="text-amber-700 dark:text-amber-300">{replacementBlocked}</p>}
+              {layoutBlocked && <p role="alert" className="text-amber-700 dark:text-amber-300">{layoutBlocked}</p>}
+            </div>
           )}
+          <label className="flex flex-col gap-1 text-xs">
+            <span className="text-muted-foreground">{fcuLabel ? 'Indoor unit to use (change only if you want to replace its model)' : 'Indoor unit (suggested for the load — change if you like)'}</span>
+            <select aria-label="Indoor unit to use" className={selectClass} value={model} onChange={(e) => setModel(e.target.value)}>
+              {fcuLabel && <option value="" disabled={!fcuKw}>Keep the drawn indoor unit</option>}
+              {modelGroups.map((g) => (
+                <optgroup key={g.group} label={g.group}>
+                  {g.models.map((m) => <option key={m} value={m} disabled={!!replacementBlocked && m !== fcuModel}>{m}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <div className="text-xs">
+            <p>Suggested layout material: <strong>Flex</strong></p>
+            {selectedMaterial !== 'Flex' && <p className="text-muted-foreground">Manual run material selected: {selectedMaterial}. Auto Layout currently generates flex only.</p>}
+          </div>
           <p className="text-[11px] text-muted-foreground">Heat load is a quoting guide (roof, walls, glass, air leakage, people, appliances). Edit window facing, glass area, ceiling and walls per room in the Selection panel.</p>
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button disabled={!rooms.length} onClick={() => onGenerate({ model: fcuLabel ? null : model })}>
+          <Button disabled={!rooms.length || !!layoutBlocked || (!model && (!fcuLabel || !fcuKw)) || (!!replacementBlocked && !!model && model !== fcuModel)} onClick={() => onGenerate({ model: model || null })}>
             <ApperIcon name="Sparkles" size={16} />
             Generate options
           </Button>

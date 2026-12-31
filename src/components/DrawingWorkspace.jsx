@@ -2198,7 +2198,8 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     ].filter((e) => e.mm);
     const mismatch = isRect(conn) ? [] : ends.filter((e) => e.mm !== size);
     const radius = flowRadius(conn, ppm);
-    return { conn, a, b, pts, metres, ends, mismatch, flow: !!flow, flat: flow ? flatten(pts, radius * 0.2) : pts, tight: !!flow && !!scale && minRadius(pts) < radius * 0.95 };
+    const matchesBranch = [[fromItem, a], [toItem, b]].some(([it, port]) => ['bto', 'dbto'].includes(it.type) && portSizeMm(it, port.id) === size);
+    return { conn, a, b, pts, metres, ends, mismatch, matchesBranch, flow: !!flow, flat: flow ? flatten(pts, radius * 0.2) : pts, tight: !!flow && !!scale && minRadius(pts) < radius * 0.95 };
   }).filter(Boolean), [connections, items, scale, ppm, sketch.length]);
 
   // Canvas connections on fans in sheet metal: either side of a fan fitted in a run,
@@ -4194,6 +4195,21 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   const modelKw = (m) => parseFloat(kwShort(m)) || 0;
   const autoFcu = items.find((i) => i.type === 'indoor' && !i.remove) || null;
 
+  const autoRegen = regenPlan(items, connections);
+  const autoLiveConns = connections.filter((c) => !autoRegen.oldConns.has(c.id));
+  const autoLiveJoins = joins.filter((j) => !autoRegen.oldItems.has(j.a.itemId) && !autoRegen.oldItems.has(j.b.itemId));
+  const autoLayoutBlocked = autoFcu && (
+    autoLiveJoins.some((j) => [j.a, j.b].some((e) => e.itemId === autoFcu.id && e.portId === 'sa'))
+    || autoLiveConns.some((c) => [c.from, c.to].some((e) => e.itemId === autoFcu.id && ['sa', 'ra'].includes(e.portId)))
+    || sketch.some((s) => s.kind === 'smduct' && [s.a, s.b].some((e) => e?.kind === 'port' && e.itemId === autoFcu.id))
+  ) ? 'The drawn unit has manually connected ductwork. You can compare models here, but disconnect that ductwork before generating a new layout.' : '';
+  const autoReplacementBlocked = autoFcu && (
+    autoLiveConns.some((c) => [c.from, c.to].some((e) => e.itemId === autoFcu.id))
+    || autoLiveJoins.some((j) => [j.a, j.b].some((e) => e.itemId === autoFcu.id))
+    || items.some((i) => i.pairedWith === autoFcu.id)
+    || autoLayoutBlocked
+  ) ? 'The drawn unit is connected or paired. Keep it, or change its model in the Selection panel after checking the connected equipment.' : '';
+
   function patchRoom(room, patch) {
     if (room.kind === 'zone') {
       const it = items.find((i) => i.id === room.id);
@@ -4206,22 +4222,20 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
   }
 
   function generateAuto({ model }) {
-    const fcu = autoFcu;
+    const changeModel = !!(autoFcu && model && model !== autoFcu.spec?.model);
+    if (autoLayoutBlocked || (changeModel && autoReplacementBlocked)) return;
+    const preset = changeModel ? indoorPreset(model) : null;
+    const replacement = changeModel ? {
+      ...autoFcu, spec: { ...autoFcu.spec, model },
+      dims: { w: preset.w, d: preset.d }, heightMm: preset.h, airflow: undefined,
+    } : null;
+    const fcu = replacement || autoFcu;
     // Re-running swaps out what Auto Layout placed last time. Work done by hand on top of it is only
     // replaced if the designer agrees in the preview (src/lib/autoRegen.js).
     const isOutlet = (i) => i.type === 'supply' || i.type === 'return';
     const regen = regenPlan(items, connections);
     const { oldItems, oldConns } = regen;
     const liveConns = connections.filter((c) => !oldConns.has(c.id));
-    const liveJoins = joins.filter((j) => !oldItems.has(j.a.itemId) && !oldItems.has(j.b.itemId));
-    if (fcu) {
-      const busy = liveJoins.some((j) => [j.a, j.b].some((e) => e.itemId === fcu.id && e.portId === 'sa'))
-        || liveConns.some((c) => [c.from, c.to].some((e) => e.itemId === fcu.id && (e.portId === 'sa' || e.portId === 'ra')));
-      if (busy) {
-        toast.error('That indoor unit has ducts you drew', { description: 'Delete its plenum and duct runs first, or remove the unit and let the layout place one.' });
-        return;
-      }
-    }
     const loose = items.filter((i) => isOutlet(i) && !i.remove && !i.existing && !oldItems.has(i.id) && !liveConns.some((c) => c.from.itemId === i.id || c.to.itemId === i.id));
     if (!scale && !sketch.length) {
       toast.error('Set the scale first', { description: 'Room sizes need to be in real metres for the load and outlet sizing.' });
@@ -4239,14 +4253,14 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
     setSelectedId(null);
     setSelectedConnId(null);
     setSelectedSketchId(null);
-    setAutoPreview({ options, index: 0, oldItems, oldConns, risk: regen.riskCount ? riskText(regen) : '', riskOk: false });
+    setAutoPreview({ options, index: 0, oldItems, oldConns, replacement, selectedMaterial: ductMaterial === 'flex' ? 'Flex' : SM_MATS[runMaterial], risk: regen.riskCount ? riskText(regen) : '', riskOk: false });
   }
 
   function acceptAuto() {
     if (!autoPreview || (autoPreview.risk && !autoPreview.riskOk)) return;
     const o = autoPreview.options[autoPreview.index];
-    const { oldItems, oldConns } = autoPreview;
-    setItems((current) => [...current.filter((i) => !oldItems.has(i.id)), ...o.items.map((i) => (i.type === 'indoor' ? i : { ...i, auto: true }))]);
+    const { oldItems, oldConns, replacement } = autoPreview;
+    setItems((current) => [...current.filter((i) => !oldItems.has(i.id)).map((i) => i.id === replacement?.id ? replacement : i), ...o.items.map((i) => (i.type === 'indoor' ? i : { ...i, auto: true }))]);
     setConnections((current) => [...current.filter((c) => !oldConns.has(c.id)), ...o.connections]);
     setJoins((current) => [...current.filter((j) => !oldItems.has(j.a.itemId) && !oldItems.has(j.b.itemId)), ...o.joins]);
     setAutoPreview(null);
@@ -5582,6 +5596,8 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                     </Button>
                   </div>
                 </div>
+                <p className="mt-1.5 text-xs font-medium">Suggested layout material: Flex{autoPreview.selectedMaterial !== 'Flex' && ` · Manual run selection: ${autoPreview.selectedMaterial} (Auto Layout generates flex only)`}</p>
+                {autoPreview.replacement && <p className="mt-1.5 text-xs font-medium">Replaces drawn indoor unit model with {autoPreview.replacement.spec.model} at its current position only when you select this layout.</p>}
                 {autoPreview.oldItems.size > 0 && <p className="mt-1.5 text-xs font-medium">Replaces the last auto layout. Outlets you moved stay put.</p>}
                 {autoPreview.risk && (
                   <div role="alert" className="mt-1.5 rounded-md border border-amber-500 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
@@ -5668,7 +5684,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                 {/* auto layout preview (dashed until Select) */}
                 {autoPreview && (() => {
                   const o = autoPreview.options[autoPreview.index];
-                  const all = Object.fromEntries([...items, ...o.items].map((i) => [i.id, i]));
+                  const all = Object.fromEntries([...items, ...o.items, ...(autoPreview.replacement ? [autoPreview.replacement] : [])].map((i) => [i.id, i]));
                   return (
                     <g opacity={0.9}>
                       {o.connections.map((c) => {
@@ -5690,7 +5706,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                           />
                         );
                       })}
-                      {o.items.map((it) => {
+                      {[...o.items, ...(autoPreview.replacement ? [autoPreview.replacement] : [])].map((it) => {
                         const b = itemBox(it, ppm);
                         const tool = getTool(it.type);
                         const round = it.type === 'supply';
@@ -6119,7 +6135,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   );
                 })}
 
-                {runs.map(({ conn, a, b, pts, metres, mismatch }, runIndex) => {
+                {runs.map(({ conn, a, b, pts, metres, mismatch, matchesBranch }, runIndex) => {
                   if (!inView(conn)) return null;
                   if (isService(conn)) {
                     const dp = roundedPath(pts, 6);
@@ -6169,10 +6185,12 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                   // Clean style: new flex / round runs draw as one smooth line in their size colour.
                   const thin = clean && !sm && !isRect(conn) && st === 'new';
                   if (thin) {
-                    const tw = toScale ? Math.max(2.5, trueW * 0.32) : clamp(trueW * 0.32, 2.5, 8);
-                    const dThin = runs[runIndex].flow ? linePath(pts) : roundedPath(pts, Math.max(ductCornerRadius({ width: w, inv, isSheet: false, scaled: toScale, isFlex: true, hasBends: !!conn.bends?.length }), tw * 6));
+                    const thinW = toScale ? Math.max(2.5, trueW * 0.32) : clamp(trueW * 0.32, 2.5, 8);
+                    // Keep the same smooth line and route; matched branch collars need the real duct diameter.
+                    const tw = matchesBranch ? w : thinW;
+                    const dThin = runs[runIndex].flow ? linePath(pts) : roundedPath(pts, Math.max(ductCornerRadius({ width: w, inv, isSheet: false, scaled: toScale, isFlex: true, hasBends: !!conn.bends?.length }), thinW * 6));
                     return (
-                      <g key={conn.id}>
+                      <g key={conn.id} data-clean-duct={conn.id}>
                         <path d={dThin} fill="none" stroke="transparent" strokeWidth={Math.max(20, tw + 14)} style={{ pointerEvents: scaleDraft ? 'none' : 'stroke', cursor: 'pointer' }}
                           onPointerDown={(event) => { if (fingerOnly(event)) return; event.stopPropagation(); setSelectedConnId(conn.id); setSelectedId(null); setPendingPort(null); }} />
                         {isSelected && <path d={dThin} fill="none" stroke="var(--primary)" strokeOpacity={0.3} strokeWidth={tw + 10} strokeLinecap="round" strokeLinejoin="round" />}
@@ -6298,7 +6316,7 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
                 const tool = getTool(item.type);
                 const isSel = selectedId === item.id;
                 const box = itemBox(item, ppm);
-                if (item.type === 'zonearea' || !inView(item) || autoPreview?.oldItems.has(item.id)) return null;
+                if (item.type === 'zonearea' || !inView(item) || (autoPreview?.oldItems.has(item.id) || autoPreview?.replacement?.id === item.id)) return null;
                 return (
                   <button
                     key={item.id}
@@ -8064,6 +8082,11 @@ export default function DrawingWorkspace({ page, project, onSave, onSaveProject,
         onRoomPatch={patchRoom}
         zoneNames={ZONE_NAMES}
         fcuLabel={autoFcu ? `${tags[autoFcu.id] || 'FCU'} ${shortSpec(autoFcu)}`.trim() : ''}
+        fcuModel={autoFcu?.spec?.model}
+        fcuKw={autoFcu ? unitKw(autoFcu) : 0}
+        replacementBlocked={autoReplacementBlocked}
+        layoutBlocked={autoLayoutBlocked}
+        selectedMaterial={ductMaterial === 'flex' ? 'Flex' : SM_MATS[runMaterial]}
         modelGroups={unitGroups('ducted', company.units)}
         kwOf={modelKw}
         onGenerate={generateAuto}
