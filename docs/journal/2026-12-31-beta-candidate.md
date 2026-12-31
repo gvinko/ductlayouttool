@@ -29,3 +29,7 @@ Outlets adding up to more than the unit's air is normal in a zoned house: ten 10
 - 40 random houses, 358 outlet runs, old against new: loops 110 to 6, long way round 56 to 24, flex 2093 to 1775 m, return duct 189 to 98 m. One house uses more flex than before.
 - **Cost:** 3 to 6 s for each of the two options on a desktop, was under half a second. The button shows "Trying layouts…". Not timed on a tablet.
 - **Still weak:** with nothing placed, it feeds a zone's outlets along one chain, so on this house the kitchen and study are reached by way of the family room. Checks flags both.
+
+## Beta deployment
+
+31 December, 23:11: the beta site still served `b453bc4` after `claude/commercial-release` moved to `8da4ece`, because automatic production deployments were off in Cloudflare. The owner turned them on at 23:19. This commit starts the first automatic build. The owner's main device for testing is a touchscreen Windows laptop, not a tablet.
