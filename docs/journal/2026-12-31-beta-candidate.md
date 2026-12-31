@@ -10,6 +10,12 @@ Branch `claude/beta-candidate-20261231` = `claude/release-final-20261218` (`ff36
 
 Six zones, nine rooms, unit left for Auto Layout to place. It put the unit over the kitchen: one 350 zone duct looped back on itself around the hall and the return ran 6.8 m, though the hall was 2 m away. The checks showed no warning for the loop.
 
-40 other unit positions were tried on the same rooms. 9 gave no duct turning more than 150 degrees, with 39 to 56 m of flex (50 m where Auto Layout put it). So the routing copes; the single load-weighted position in `buildLayout` is the weak point. Suggested next step: try several positions and turns, keep the one with no loops and the least flex, and warn in Checks when a duct turns more than about 150 degrees.
+40 other unit positions were tried on the same rooms. In 9 no single duct turned more than 150 degrees. **Correction, same evening:** that measured each duct alone, so it missed loops made of two ducts either side of a zone motor, which were then seen by eye. So two things are weak, not one: where `buildLayout` puts the unit (one load-weighted position), and where it puts the zone motors. Any fix or check must follow the whole path from plenum to outlet.
 
-Also seen: Auto Layout sized outlets for 148% of the unit's air, and its own Airflow check then warns about it.
+Suggested next step: try several unit positions and turns, score whole plenum-to-outlet paths, keep the shortest with no loops, and warn in Checks when a path doubles back.
+
+## Marked against the owner's known system
+
+Same house, with only rooms, windows and zones given (study added to the living zone, robe to the master zone): it chose 15.5 kW and 11 outlets. The real system has ten 10 inch outlets in the same six zones, and the owner sizes it at 15 kW. Differences: 4 outlets in family, dining and kitchen where the house has 3; 8 inch in kitchen and study and 6 inch in the robe where the house has 10 inch.
+
+Outlets adding up to more than the unit's air is normal in a zoned house: ten 10 inch outlets on 740 L/s is 166% on the app's own figures. The "more outlet than the unit can fill" warning ignores zoning, so it is the warning that needs review, not the outlet sizing.
